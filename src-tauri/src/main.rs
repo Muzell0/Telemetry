@@ -46,7 +46,8 @@ fn main() {
             nvidia::nv_cache,
             nvidia::nv_cache_set,
             privacy::privacy_list,
-            privacy::privacy_set
+            privacy::privacy_set,
+            util::account_check
         ])
         .run(tauri::generate_context!())
         .expect("error while running Telemetry");

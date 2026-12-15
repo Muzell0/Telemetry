@@ -177,6 +177,9 @@ pub fn privacy_list() -> Vec<ToggleState> {
 #[tauri::command]
 pub fn privacy_set(id: String, on: bool) -> Result<bool, String> {
     let t = toggles().iter().find(|t| t.id == id).ok_or("Unknown setting")?;
+    if !crate::util::same_user() {
+        return Err(crate::util::OTHER_USER.into());
+    }
     for (key, name, private, default) in t.vals {
         let v = if on { *default } else { Some(*private) };
         reg::set(key, name, v).map_err(|e| format!("Windows would not save the change: {e}"))?;

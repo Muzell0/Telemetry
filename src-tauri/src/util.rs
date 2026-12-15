@@ -136,3 +136,35 @@ pub fn psq(s: &str) -> String {
     out.push('\'');
     out
 }
+
+/// False when Telemetry was opened with a different account's admin password (a standard
+/// user typing a parent's password at the UAC prompt). Then "your" settings, the current-user
+/// registry and AppData all belong to that other account, not the person at the screen.
+/// Checked by comparing our account with the owner of File Explorer in this session.
+pub fn same_user() -> bool {
+    static SAME: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *SAME.get_or_init(|| {
+        use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+        let Ok(mut sys) = System::new() else { return true };
+        sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_user(UpdateKind::Always));
+        let Some(me) = sys.process(sysinfo::Pid::from_u32(std::process::id())) else { return true };
+        let (my_user, my_session) = (me.user_id().cloned(), me.session_id());
+        let shells: Vec<_> = sys
+            .processes()
+            .values()
+            .filter(|p| p.name().to_string_lossy().eq_ignore_ascii_case("explorer.exe") && p.session_id() == my_session)
+            .collect();
+        // No Explorer to compare with, or owners we can't read: don't block anything.
+        if shells.is_empty() || my_user.is_none() || shells.iter().all(|p| p.user_id().is_none()) {
+            return true;
+        }
+        shells.iter().any(|p| p.user_id().cloned() == my_user)
+    })
+}
+
+pub const OTHER_USER: &str = "Telemetry was opened with another account's admin password, so this would change that account's settings, not yours. Sign in to that account to change its settings, or ask for your own account to be made an admin.";
+
+#[tauri::command]
+pub async fn account_check() -> bool {
+    tauri::async_runtime::spawn_blocking(same_user).await.unwrap_or(true)
+}

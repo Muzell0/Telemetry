@@ -109,25 +109,36 @@ fn ping(base: &str) -> Vec<f64> {
 }
 
 /// Run several curl transfers at once and collect (bytes, seconds) from each.
+/// Each curl prints "bytes seconds http_code"; streams the server refused are dropped.
 fn parallel(cmds: Vec<Command>) -> Vec<(f64, f64)> {
     let kids: Vec<_> = cmds.into_iter().filter_map(|mut c| c.spawn().ok()).collect();
     kids.into_iter()
         .filter_map(|k| k.wait_with_output().ok())
-        .filter_map(|o| {
-            let n = nums(&String::from_utf8_lossy(&o.stdout));
-            (n.len() >= 2).then(|| (n[0], n[1]))
-        })
+        .filter_map(|o| stream(&String::from_utf8_lossy(&o.stdout)))
         .collect()
 }
 
-fn download(base: &str) -> f64 {
-    let url = format!("{base}/__down?bytes={DOWN_BYTES}");
-    let secs = SECONDS.to_string();
-    let cmds = (0..DOWN_STREAMS).map(|_| curl(&["--max-time", &secs, "-o", null(), "-w", "%{size_download} %{time_total}", &url])).collect();
-    mbps(&parallel(cmds))
+/// One stream's "bytes seconds http_code". None unless the server said OK.
+pub fn stream(out: &str) -> Option<(f64, f64)> {
+    let n = nums(out);
+    (n.len() >= 3 && (200.0..300.0).contains(&n[2])).then(|| (n[0], n[1]))
 }
 
-fn upload(base: &str) -> f64 {
+/// Less than this many bytes in total means the test didn't really run.
+const MIN_BYTES: f64 = 1_000_000.0;
+
+fn checked(streams: &[(f64, f64)]) -> Option<f64> {
+    (streams.iter().map(|s| s.0).sum::<f64>() >= MIN_BYTES).then(|| mbps(streams))
+}
+
+fn download(base: &str) -> Option<f64> {
+    let url = format!("{base}/__down?bytes={DOWN_BYTES}");
+    let secs = SECONDS.to_string();
+    let cmds = (0..DOWN_STREAMS).map(|_| curl(&["--max-time", &secs, "-o", null(), "-w", "%{size_download} %{time_total} %{http_code}", &url])).collect();
+    checked(&parallel(cmds))
+}
+
+fn upload(base: &str) -> Option<f64> {
     // Random bytes so nothing along the way can compress them.
     let file = std::env::temp_dir().join(format!("telemetry-speed-{}.bin", std::process::id()));
     let mut data = vec![0u8; UP_BYTES as usize];
@@ -139,7 +150,7 @@ fn upload(base: &str) -> f64 {
         *b = x as u8;
     }
     if std::fs::write(&file, &data).is_err() {
-        return 0.0;
+        return None;
     }
     let at = format!("@{}", file.to_string_lossy());
     let url = format!("{base}/__up");
@@ -148,11 +159,11 @@ fn upload(base: &str) -> f64 {
         .map(|_| {
             curl(&[
                 "--max-time", &secs, "-X", "POST", "-H", "Content-Type: application/octet-stream", "--data-binary", &at, "-o", null(), "-w",
-                "%{size_upload} %{time_total}", &url,
+                "%{size_upload} %{time_total} %{http_code}", &url,
             ])
         })
         .collect();
-    let r = mbps(&parallel(cmds));
+    let r = checked(&parallel(cmds));
     let _ = std::fs::remove_file(&file);
     r
 }
@@ -171,9 +182,10 @@ pub fn run(base: &str, mut step: impl FnMut(&str, &SpeedResult)) -> Result<Speed
     r.ping = (r.ping * 10.0).round() / 10.0;
     r.jitter = (r.jitter * 10.0).round() / 10.0;
     step("down", &r);
-    r.down = (download(base) * 10.0).round() / 10.0;
+    const BUSY: &str = "The speed test server didn't answer properly, so there's no result. Wait a minute and try again.";
+    r.down = (download(base).ok_or(BUSY)? * 10.0).round() / 10.0;
     step("up", &r);
-    r.up = (upload(base) * 10.0).round() / 10.0;
+    r.up = (upload(base).ok_or(BUSY)? * 10.0).round() / 10.0;
     step("done", &r);
     Ok(r)
 }
@@ -206,6 +218,11 @@ mod tests {
         // 2 streams of 12.5 MB in 1 s = 200 Mbps
         assert!((mbps(&[(12_500_000.0, 1.0), (12_500_000.0, 0.8)]) - 200.0).abs() < 0.01);
         assert_eq!(mbps(&[]), 0.0);
+        assert_eq!(stream("50000000 2.5 200"), Some((50_000_000.0, 2.5)));
+        assert_eq!(stream("120 0.01 429"), None);
+        assert_eq!(stream("0 10.0 000"), None); // connection dropped
+        assert_eq!(checked(&[(400.0, 0.01)]), None);
+        assert!(checked(&[(2_000_000.0, 1.0)]).is_some());
     }
 
     /// Runs only when a local stand-in server is up (see the speed test notes in the PR).
@@ -218,5 +235,9 @@ mod tests {
         assert_eq!(phases, ["ping", "down", "up", "done"]);
         assert_eq!(r.isp, "Test ISP");
         assert!(r.down > 1.0 && r.up > 1.0 && r.ping >= 0.0);
+        // A server that refuses the transfers must give an error, not "very slow".
+        if let Ok(busy) = std::env::var("TELEMETRY_SPEED_TEST_BUSY_URL") {
+            assert!(run(&busy, |_, _| {}).is_err());
+        }
     }
 }

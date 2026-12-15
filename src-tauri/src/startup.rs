@@ -311,6 +311,9 @@ pub async fn startup_list() -> Vec<StartupItem> {
 /// Turn one startup entry on or off. The id must match an entry that exists right now.
 fn toggle(id: &str, on: bool) -> Result<bool, String> {
     let (source, name) = id.split_once('|').ok_or("Unknown startup entry")?;
+    if matches!(source, RUN_HKCU | FOLDER_USER) && !crate::util::same_user() {
+        return Err(crate::util::OTHER_USER.into());
+    }
     match source {
         RUN_HKCU | RUN_HKLM | RUN_HKLM32 => {
             if !reg::run_entries(source).iter().any(|(n, _)| n == name) {

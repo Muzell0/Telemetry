@@ -701,6 +701,7 @@ let startupP = null;
 const getStartup = () => (startupP ??= call("startup_list").then((x) => (startupItems = x || [])));
 
 async function loadStartup() {
+  checkAccount();
   $("#st-list").innerHTML = '<div class="muted un-empty">Reading startup apps...</div>';
   startupP = null;
   try { await getStartup(); } catch (e) { toast(String(e)); }
@@ -804,6 +805,7 @@ function demo(cmd, args = {}) {
   if (cmd === "bench") return wait({ seq_write: 5120.4, seq_read: 6830.9, rand_read: 78.2, rand_write: 214.6, rand_read_iops: 19091, rand_write_iops: 52392, test_size: 1073741824 }, 2800);
   if (cmd === "sensors") return wait(demoSensors(), 120);
   if (cmd === "privacy_list") return wait(DEMO_PRIVACY.map((x) => ({ ...x })), 200);
+  if (cmd === "account_check") return wait(true, 50);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
   if (cmd === "nv_cache_set") { DEMO_NV.limit_mb = args.mb; return wait({ ...DEMO_NV }, 500); }
@@ -1376,7 +1378,12 @@ async function renderHealth() {
 
 /* ---------- privacy and tweaks ---------- */
 let privacy = [];
+let acctP = null;
+const checkAccount = () => (acctP ??= call("account_check").then((same) => {
+  document.querySelectorAll(".acct-note").forEach((n) => n.classList.toggle("hidden", same !== false));
+}).catch(() => {}));
 async function loadPrivacy() {
+  checkAccount();
   try { privacy = (await call("privacy_list")) || []; } catch (e) { toast(String(e)); }
   renderPrivacy();
 }
