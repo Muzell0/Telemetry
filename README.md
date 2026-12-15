@@ -15,7 +15,7 @@ A PC health app for Windows: clean hidden junk, check drive health, and see ever
 It never touches games, programs, documents, downloads, photos, saves, or browser history and passwords.
 
 ## What v0.2 adds
-- **Space map:** pick a drive and see what fills it, WizTree style. A box map of folders you can click into, the biggest items in each folder, the biggest files anywhere inside it, and an **Open in Explorer** button for each one. Scanning only reads sizes; nothing is changed.
+- **Space map:** pick a drive and see what fills it, WizTree style. A box map of folders you can click into, the biggest items in each folder, the biggest files anywhere inside it, and an **Open in Explorer** button for each one. On NTFS drives it reads the drive's file table directly, so even a full C: drive takes seconds. Scanning only reads sizes; nothing is changed.
 - **Uninstall:** every installed program (from Windows' own installed programs list) with publisher, install date and real size on disk, plus search and sort. **Uninstall** runs the program's own uninstaller after you confirm. Then Telemetry can check its install folder for leftovers, shows every path inside, and deletes that folder only if you say so. It never edits the registry and never removes shared or system folders.
 
 ## What v0.3 adds
@@ -44,7 +44,8 @@ The exe asks for admin when it opens, because cleaning system caches and reading
 - `src/` the UI (plain HTML/CSS/JS, no build step)
 - `src-tauri/src/clean.rs` junk scan and cleaning
 - `src-tauri/src/sys.rs` drive space, drive health, specs, TRIM
-- `src-tauri/src/space.rs` Space map scan (walkdir) and folder/biggest-file queries
+- `src-tauri/src/space.rs` Space map tree and folder/biggest-file queries (walkdir fallback)
+- `src-tauri/src/mft.rs` fast Space map scan: reads the NTFS Master File Table, read only
 - `src-tauri/src/uninstall.rs` installed programs list, running uninstallers, leftover sweep
 - `src-tauri/src/startup.rs` startup apps and their on/off switches
 - `src-tauri/src/procs.rs` running processes and End task
@@ -61,5 +62,5 @@ The exe asks for admin when it opens, because cleaning system caches and reading
 - v0.2 Space map and Uninstaller. Done.
 - v0.3 Startup apps and processes, app updates via winget, speed test, drive benchmark. Done.
 - v0.4 Sensors and a health score, NVIDIA shader cache cap, privacy toggles. Done.
-- Later: read the NTFS Master File Table directly for a much faster Space map scan
+- Fast Space map scan straight from the NTFS Master File Table. Done.
 - Later: exact CPU temperature (needs a signed hardware driver, so it's a bigger decision)

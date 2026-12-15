@@ -426,7 +426,7 @@ async function openFolder(path) {
   }
   const s = spaceSummary;
   const skipped = s.skipped ? ` · skipped ${num(s.skipped)} it could not open` : "";
-  $("#sp-summary").textContent = `${fmt(spaceView.size)} in ${num(spaceView.files)} files · whole drive scanned in ${Math.max(1, Math.round(s.seconds))} s${skipped}`;
+  $("#sp-summary").textContent = `${fmt(spaceView.size)} in ${num(spaceView.files)} files · whole drive scanned in ${Math.max(1, Math.round(s.seconds))} s${s.fast ? " (fast scan)" : ""}${skipped}`;
   renderCrumbs();
   drawMap();
   renderFolderList();
@@ -781,7 +781,7 @@ function demo(cmd, args = {}) {
     // Fake a scan with progress so the scanning screen can be previewed.
     let f = 0;
     const tick = setInterval(() => { f += 48213; spaceProgress({ files: f, bytes: f * 410000, current: "C:\\Windows\\WinSxS\\amd64_microsoft-windows-" + f }); }, 150);
-    return wait({ root: "C:\\", size: demoTree().size, files: 1203442, folders: 241877, skipped: 37, seconds: 41.6, free: 58 * GB, total: 952 * GB, cancelled: false }, 1800).finally(() => clearInterval(tick));
+    return wait({ root: "C:\\", size: demoTree().size, files: 1203442, folders: 241877, skipped: 0, seconds: 4.2, free: 58 * GB, total: 952 * GB, cancelled: false, fast: true }, 1800).finally(() => clearInterval(tick));
   }
   if (cmd === "space_cancel") return wait(null, 10);
   if (cmd === "space_folder") return wait(demoFolder(args.path), 120);

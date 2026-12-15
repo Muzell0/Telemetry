@@ -16,11 +16,12 @@ Angelo's Windows PC health app (Tauri v2: Rust backend, plain HTML/CSS/JS fronte
 - Drive test (`bench.rs`): only ever creates and deletes its own `TEST_NAME` file at the drive root, never a link, and needs 2 GB free.
 - Privacy (`privacy.rs`): only the HKCU values in `toggles()` are written. The UI sends ids, never paths. Every toggle restores Windows' default when turned back on. No HKLM, no organization policies.
 - NVIDIA (`nvidia.rs`): only the shader cache size setting (0x00AC8497) on the global profile, only to the sizes in `ALLOWED`, read back after saving.
-- Space map (`src-tauri/src/space.rs`) is read only. It is a plain walkdir scan for now; reading the NTFS MFT directly is the planned speed-up.
+- Space map (`src-tauri/src/space.rs`, `mft.rs`) is read only. On NTFS it reads the MFT from `\\.\X:` (opened for reading only, never written) and falls back to walkdir on any error. Hard links count once; junctions and symlinks are skipped by both paths. Test the MFT reader against a real image: `mkntfs` + `ntfs-3g` mount, then `TELEMETRY_NTFS_IMAGE=img TELEMETRY_NTFS_MOUNT=mnt cargo test mft`.
+- Privacy and per-user startup toggles refuse to write when `util::same_user()` says Telemetry was elevated with another account's password.
 - You can type-check the Rust for Windows from Linux with `rustup target add x86_64-pc-windows-msvc` then `cargo check --target x86_64-pc-windows-msvc` in `src-tauri` (no linking, so CI is still the real build).
 - Builds happen on GitHub Actions (`windows-latest`); this repo can't be compiled for Windows from Linux sessions. Push and read the Actions log to check compile errors (`gh run list`, `gh run view --log-failed`).
 
 - Linux tests: `cargo test` in `src-tauri` works once the GTK/WebKit dev packages are installed (`libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev`). Set `TELEMETRY_SPEED_TEST_URL` to a local stand-in server to run the speed test end to end.
 
 ## Roadmap (see README)
-v0.2 Space map + Uninstaller, v0.3 Startup/processes + winget updates + speed test + drive benchmark, v0.4 sensors, health score, NVIDIA shader cache cap, privacy toggles: all done. Next: NTFS MFT scan for the Space map, exact CPU temperature (needs a driver decision).
+v0.2 Space map + Uninstaller, v0.3 Startup/processes + winget updates + speed test + drive benchmark, v0.4 sensors, health score, NVIDIA shader cache cap, privacy toggles: all done. MFT fast Space map scan: done. Next: exact CPU temperature (needs a driver decision).

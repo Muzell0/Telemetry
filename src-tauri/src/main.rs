@@ -2,6 +2,7 @@
 
 mod bench;
 mod clean;
+mod mft;
 mod nvidia;
 mod privacy;
 mod procs;
