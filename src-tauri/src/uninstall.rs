@@ -289,7 +289,7 @@ fn folder_problem(folder: &str, others: &[String]) -> Option<String> {
 /* ---------- running the program's own uninstaller ---------- */
 
 /// Expand %VARS% in an uninstall command.
-fn expand(s: &str) -> String {
+pub(crate) fn expand(s: &str) -> String {
     let mut out = String::new();
     let mut rest = s;
     while let Some(i) = rest.find('%') {
@@ -311,7 +311,7 @@ fn expand(s: &str) -> String {
 }
 
 /// Split "C:\Path\uninst.exe" /S into the program and its arguments.
-fn split_command(s: &str) -> Option<(String, String)> {
+pub(crate) fn split_command(s: &str) -> Option<(String, String)> {
     let s = s.trim();
     if let Some(rest) = s.strip_prefix('"') {
         let end = rest.find('"')?;

@@ -53,6 +53,7 @@ function go(page) {
   if (page === "specs" && !loaded.specs) { loaded.specs = true; renderSpecs(); }
   if (page === "space" && !loaded.space) { loaded.space = true; renderSpaceStart(); }
   if (page === "uninstall" && !loaded.uninstall) { loaded.uninstall = true; loadPrograms(); }
+  if (page === "startup" && !loaded.startup) { loaded.startup = true; loadStartup(); }
   if (page === "space" && spaceView) drawMap();
 }
 $$(".nav[data-page]").forEach((n) => (n.onclick = () => go(n.dataset.page)));
@@ -683,8 +684,49 @@ async function showLeftovers(id) {
   }
 }
 
-/* ---------- start ---------- */
-renderOverview();
+/* ---------- startup apps ---------- */
+let startupItems = [];
+let startupP = null;
+const getStartup = () => (startupP ??= call("startup_list").then((x) => (startupItems = x || [])));
+
+async function loadStartup() {
+  $("#st-list").innerHTML = '<div class="muted un-empty">Reading startup apps...</div>';
+  startupP = null;
+  try { await getStartup(); } catch (e) { toast(String(e)); }
+  renderStartup();
+}
+$("#st-refresh").onclick = loadStartup;
+
+function renderStartup() {
+  const on = startupItems.filter((i) => i.enabled).length;
+  $("#st-count").textContent = startupItems.length ? `${on} of ${startupItems.length} turned on` : "";
+  const list = [...startupItems].sort((a, b) => (b.enabled - a.enabled) || a.name.localeCompare(b.name));
+  $("#st-list").innerHTML = list.map((it) => {
+    const sub = [it.publisher, it.description && it.description !== it.name ? it.description : ""].filter(Boolean).join(" · ") || "Unknown publisher";
+    const reveal = it.path ? `<button class="btn ghost small" data-reveal="${esc(it.path)}">Open in Explorer</button>` : "";
+    return `<div class="st-row ${it.enabled ? "" : "off"}">
+      <div class="pname"><div class="pn" title="${esc(it.name)}">${esc(it.name)}</div><div class="muted small" title="${esc(it.command)}">${esc(sub)}</div></div>
+      <div class="muted small">${esc(it.source)}</div>
+      <div class="st-act">${reveal}<span class="st-state muted">${it.enabled ? "On" : "Off"}</span><input type="checkbox" class="tog" data-st="${esc(it.id)}" ${it.enabled ? "checked" : ""} title="${it.enabled ? "Turn off" : "Turn on"}" /></div>
+    </div>`;
+  }).join("") || '<div class="muted un-empty">No startup apps found. Nice and clean.</div>';
+}
+
+document.addEventListener("change", async (e) => {
+  const t = e.target.closest("[data-st]");
+  if (!t) return;
+  const it = startupItems.find((x) => x.id === t.dataset.st);
+  const want = t.checked;
+  t.disabled = true;
+  try {
+    it.enabled = await call("startup_set", { id: it.id, on: want });
+    toast(it.enabled === want ? `${it.name} will ${want ? "" : "no longer "}open when you sign in` : "Windows didn't take that change.");
+  } catch (err) {
+    toast(String(err));
+  }
+  renderStartup();
+});
+
 
 /* ---------- demo data for browser preview ---------- */
 function demo(cmd, args = {}) {
@@ -742,6 +784,8 @@ function demo(cmd, args = {}) {
     return wait({ name: p.name, folder, size: 240 * MB, paths, total: paths.length, blocked: p.id === "HKLM|Vendor" ? "Another installed program uses this folder." : null }, 500);
   }
   if (cmd === "sweep") return wait({ freed: 240 * MB, some_left: false }, 700);
+  if (cmd === "startup_list") return wait(DEMO_STARTUP.map((x) => ({ ...x })), 600);
+  if (cmd === "startup_set") { const it = DEMO_STARTUP.find((x) => x.id === args.id); it.enabled = args.on; return wait(args.on, 250); }
   return wait(null);
 }
 
@@ -802,3 +846,16 @@ function demoSizes() {
   const measured = { "HKLM|Steam": 427 * DGB, "HKCU|Discord": 512 * DMB, "HKLM|Premiere": 9.2 * DGB, "HKLM|Chrome": 702 * DMB, "HKLM|Office": 3.4 * DGB, "HKLM|Zoom": 298 * DMB, "HKLM|VLC": 168 * DMB, "HKLM|7zip": 6.1 * DMB, "HKLM|Vendor": 2.3 * DGB, "HKCU|VSCode": 455 * DMB };
   Object.entries(measured).forEach(([id, size], i) => setTimeout(() => onSize({ id, size }), 300 + i * 120));
 }
+const DEMO_STARTUP = [
+  { id: "hkcu|Steam", name: "Steam", command: "\"C:\\Program Files (x86)\\Steam\\steam.exe\" -silent", path: "C:\\Program Files (x86)\\Steam\\steam.exe", publisher: "Valve Corporation", description: "Steam", source: "Starts for you", enabled: true },
+  { id: "hkcu|Discord", name: "Discord", command: "C:\\Users\\you\\AppData\\Local\\Discord\\Update.exe --processStart Discord.exe", path: "C:\\Users\\you\\AppData\\Local\\Discord\\Update.exe", publisher: "Discord Inc.", description: "", source: "Starts for you", enabled: true },
+  { id: "hkcu|Spotify", name: "Spotify", command: "C:\\Users\\you\\AppData\\Roaming\\Spotify\\Spotify.exe /minimized", path: "C:\\Users\\you\\AppData\\Roaming\\Spotify\\Spotify.exe", publisher: "Spotify Ltd", description: "Spotify", source: "Starts for you", enabled: true },
+  { id: "hklm|SecurityHealth", name: "SecurityHealth", command: "%windir%\\system32\\SecurityHealthSystray.exe", path: "C:\\Windows\\system32\\SecurityHealthSystray.exe", publisher: "Microsoft Corporation", description: "Windows Security notification icon", source: "Starts for everyone", enabled: true },
+  { id: "hklm|RtkAudUService", name: "RtkAudUService", command: "C:\\Windows\\System32\\DriverStore\\RtkAudUService64.exe -background", path: "C:\\Windows\\System32\\DriverStore\\RtkAudUService64.exe", publisher: "Realtek Semiconductor", description: "Realtek HD Audio Universal Service", source: "Starts for everyone", enabled: true },
+  { id: "hkcu|EpicGamesLauncher", name: "EpicGamesLauncher", command: "\"C:\\Program Files (x86)\\Epic Games\\Launcher\\EpicGamesLauncher.exe\" -silent", path: "C:\\Program Files (x86)\\Epic Games\\Launcher\\EpicGamesLauncher.exe", publisher: "Epic Games, Inc.", description: "Epic Games Launcher", source: "Starts for you", enabled: false },
+  { id: "folder|Medal.lnk", name: "Medal", command: "C:\\Users\\you\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\Medal.lnk", path: "C:\\Users\\you\\AppData\\Local\\Medal\\Medal.exe", publisher: "Medal B.V.", description: "Medal", source: "Your Startup folder", enabled: true },
+  { id: "task|\\OneDrive Standalone Update Task", name: "OneDrive Standalone Update Task", command: "%localappdata%\\Microsoft\\OneDrive\\OneDriveStandaloneUpdater.exe", path: "", publisher: "Microsoft Corporation", description: "", source: "Scheduled task at sign in", enabled: true },
+];
+
+/* ---------- start (last, so all demo data above is ready) ---------- */
+renderOverview();

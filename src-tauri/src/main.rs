@@ -2,6 +2,7 @@
 
 mod clean;
 mod space;
+mod startup;
 mod sys;
 mod uninstall;
 mod util;
@@ -25,7 +26,9 @@ fn main() {
             uninstall::uninstall,
             uninstall::uninstall_check,
             uninstall::leftovers,
-            uninstall::sweep
+            uninstall::sweep,
+            startup::startup_list,
+            startup::startup_set
         ])
         .run(tauri::generate_context!())
         .expect("error while running Telemetry");

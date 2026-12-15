@@ -17,15 +17,15 @@
     </div>
     <nav>
       <button class="nav active" data-page="overview"><span class="dot"></span>Overview</button>
+      <div class="nav-label">Clean up</div>
       <button class="nav" data-page="clean"><span class="dot"></span>Clean</button>
-      <button class="nav" data-page="drives"><span class="dot"></span>Drives</button>
-      <button class="nav" data-page="specs"><span class="dot"></span>Specs</button>
       <button class="nav" data-page="space"><span class="dot"></span>Space map</button>
       <button class="nav" data-page="uninstall"><span class="dot"></span>Uninstall</button>
-      <div class="nav-label">Coming soon</div>
-      <button class="nav soon" disabled>Startup apps</button>
-      <button class="nav soon" disabled>App updates</button>
-      <button class="nav soon" disabled>Speed test</button>
+      <div class="nav-label">Speed up</div>
+      <button class="nav" data-page="startup"><span class="dot"></span>Startup apps</button>
+      <div class="nav-label">Check</div>
+      <button class="nav" data-page="drives"><span class="dot"></span>Drives</button>
+      <button class="nav" data-page="specs"><span class="dot"></span>Specs</button>
     </nav>
     <div class="sidebar-foot">v0.2.0</div>
   </aside>
@@ -213,6 +213,21 @@
       <div class="card un-card">
         <div class="un-head"><span>Program</span><span>Installed</span><span>Size</span><span></span></div>
         <div id="un-list"><div class="muted un-empty">Reading installed programs...</div></div>
+      </div>
+    </section>
+    <!-- STARTUP APPS -->
+    <section class="page" id="page-startup">
+      <header class="page-head row-between">
+        <div>
+          <h1>Startup apps</h1>
+          <p class="muted">Apps that open by themselves when you sign in. Fewer means a faster start.</p>
+        </div>
+        <button class="btn ghost" id="st-refresh">Refresh</button>
+      </header>
+      <div class="note st-note">Turning an app off here works like Task Manager: nothing is uninstalled or deleted, it just stops opening on its own. You can still open it yourself, and turn it back on any time. Changes count from your next restart.</div>
+      <div class="card un-card">
+        <div class="st-head"><span>App</span><span>Starts from</span><span id="st-count"></span></div>
+        <div id="st-list"><div class="muted un-empty">Reading startup apps...</div></div>
       </div>
     </section>
   </main>

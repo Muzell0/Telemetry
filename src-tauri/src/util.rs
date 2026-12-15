@@ -121,3 +121,18 @@ pub fn running_processes() -> Vec<String> {
     names.dedup();
     names
 }
+
+/// Quote text for a PowerShell single-quoted string ('it''s').
+/// PowerShell also treats curly quotes as single quotes, so those get doubled too.
+pub fn psq(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('\'');
+    for c in s.chars() {
+        if matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}') {
+            out.push(c);
+        }
+        out.push(c);
+    }
+    out.push('\'');
+    out
+}
