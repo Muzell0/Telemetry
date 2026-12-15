@@ -110,8 +110,29 @@ fn ping(base: &str) -> Vec<f64> {
 
 /// Run several curl transfers at once and collect (bytes, seconds) from each.
 /// Each curl prints "bytes seconds http_code"; streams the server refused are dropped.
-fn parallel(cmds: Vec<Command>) -> Vec<(f64, f64)> {
-    let kids: Vec<_> = cmds.into_iter().filter_map(|mut c| c.spawn().ok()).collect();
+/// While they run, `live` gets a rough current speed in Mbps from the network adapters'
+/// byte counters (just for the moving number on screen; the result comes from curl).
+fn parallel(cmds: Vec<Command>, upload: bool, live: &mut dyn FnMut(f64)) -> Vec<(f64, f64)> {
+    let mut kids: Vec<_> = cmds.into_iter().filter_map(|mut c| c.spawn().ok()).collect();
+    let mut net = sysinfo::Networks::new_with_refreshed_list().ok();
+    let mut last = std::time::Instant::now();
+    let mut smooth = 0.0;
+    while kids.iter_mut().any(|k| matches!(k.try_wait(), Ok(None))) {
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        if let Some(n) = net.as_mut() {
+            n.refresh(true);
+            let secs = last.elapsed().as_secs_f64().max(0.001);
+            last = std::time::Instant::now();
+            let bytes: u64 = n
+                .iter()
+                .filter(|(name, _)| !name.to_string_lossy().to_lowercase().contains("loopback"))
+                .map(|(_, d)| if upload { d.transmitted() } else { d.received() })
+                .sum();
+            let now = bytes as f64 * 8.0 / secs / 1_000_000.0;
+            smooth = if smooth == 0.0 { now } else { smooth * 0.5 + now * 0.5 };
+            live((smooth * 10.0).round() / 10.0);
+        }
+    }
     kids.into_iter()
         .filter_map(|k| k.wait_with_output().ok())
         .filter_map(|o| stream(&String::from_utf8_lossy(&o.stdout)))
@@ -131,14 +152,14 @@ fn checked(streams: &[(f64, f64)]) -> Option<f64> {
     (streams.iter().map(|s| s.0).sum::<f64>() >= MIN_BYTES).then(|| mbps(streams))
 }
 
-fn download(base: &str) -> Option<f64> {
+fn download(base: &str, live: &mut dyn FnMut(f64)) -> Option<f64> {
     let url = format!("{base}/__down?bytes={DOWN_BYTES}");
     let secs = SECONDS.to_string();
     let cmds = (0..DOWN_STREAMS).map(|_| curl(&["--max-time", &secs, "-o", null(), "-w", "%{size_download} %{time_total} %{http_code}", &url])).collect();
-    checked(&parallel(cmds))
+    checked(&parallel(cmds, false, live))
 }
 
-fn upload(base: &str) -> Option<f64> {
+fn upload(base: &str, live: &mut dyn FnMut(f64)) -> Option<f64> {
     // Random bytes so nothing along the way can compress them.
     let file = std::env::temp_dir().join(format!("telemetry-speed-{}.bin", std::process::id()));
     let mut data = vec![0u8; UP_BYTES as usize];
@@ -163,7 +184,7 @@ fn upload(base: &str) -> Option<f64> {
             ])
         })
         .collect();
-    let r = checked(&parallel(cmds));
+    let r = checked(&parallel(cmds, true, live));
     let _ = std::fs::remove_file(&file);
     r
 }
@@ -183,9 +204,19 @@ pub fn run(base: &str, mut step: impl FnMut(&str, &SpeedResult)) -> Result<Speed
     r.jitter = (r.jitter * 10.0).round() / 10.0;
     step("down", &r);
     const BUSY: &str = "The speed test server didn't answer properly, so there's no result. Wait a minute and try again.";
-    r.down = (download(base).ok_or(BUSY)? * 10.0).round() / 10.0;
+    let mut tick = r.clone();
+    let down = download(base, &mut |v| {
+        tick.down = v;
+        step("down-live", &tick);
+    });
+    r.down = (down.ok_or(BUSY)? * 10.0).round() / 10.0;
     step("up", &r);
-    r.up = (upload(base).ok_or(BUSY)? * 10.0).round() / 10.0;
+    let mut tick = r.clone();
+    let up = upload(base, &mut |v| {
+        tick.up = v;
+        step("up-live", &tick);
+    });
+    r.up = (up.ok_or(BUSY)? * 10.0).round() / 10.0;
     step("done", &r);
     Ok(r)
 }
@@ -230,9 +261,18 @@ mod tests {
     fn against_local_server() {
         let Ok(base) = std::env::var("TELEMETRY_SPEED_TEST_URL") else { return };
         let mut phases = vec![];
-        let r = run(&base, |p, _| phases.push(p.to_string())).unwrap();
-        println!("{r:?}");
+        let mut live = 0.0f64;
+        let r = run(&base, |p, x| {
+            if p.ends_with("-live") {
+                live = live.max(x.down.max(x.up));
+            } else {
+                phases.push(p.to_string());
+            }
+        })
+        .unwrap();
+        println!("{r:?}, fastest live reading {live}");
         assert_eq!(phases, ["ping", "down", "up", "done"]);
+        assert!(live > 0.0, "the moving number should move");
         assert_eq!(r.isp, "Test ISP");
         assert!(r.down > 1.0 && r.up > 1.0 && r.ping >= 0.0);
         // A server that refuses the transfers must give an error, not "very slow".

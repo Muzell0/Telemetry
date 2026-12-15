@@ -1094,6 +1094,8 @@ $("#spd-go").onclick = async () => {
   const onStep = ({ phase, result }) => {
     if (phase === "ping") speedTile("ping", null, "active");
     if (phase === "down") { speedTile("ping", result.ping, "done"); speedTile("down", null, "active"); }
+    if (phase === "down-live" && result.down > 0) speedTile("down", result.down, "active");
+    if (phase === "up-live" && result.up > 0) speedTile("up", result.up, "active");
     if (phase === "up") { speedTile("down", result.down, "done"); speedTile("up", null, "active"); }
   };
   let unlisten = null;
@@ -1117,7 +1119,9 @@ function demoSpeedSteps(cb) {
   const r = { ping: 12.4, jitter: 1.8, down: 0, up: 0 };
   cb({ phase: "ping", result: r });
   setTimeout(() => cb({ phase: "down", result: r }), 800);
+  [120, 310, 420, 466, 490].forEach((v, i) => setTimeout(() => cb({ phase: "down-live", result: { ...r, down: v } }), 950 + i * 200));
   setTimeout(() => cb({ phase: "up", result: { ...r, down: 487.3 } }), 2000);
+  [18, 33, 40].forEach((v, i) => setTimeout(() => cb({ phase: "up-live", result: { ...r, down: 487.3, up: v } }), 2150 + i * 250));
 }
 
 /* ---------- drive speed test ---------- */
