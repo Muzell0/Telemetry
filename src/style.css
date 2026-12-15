@@ -309,6 +309,21 @@ input[type=checkbox].tog:disabled { opacity: 0.5; cursor: wait; }
 .temp-chip .t { font-size: 20px; font-weight: 700; }
 .sn-note { margin-top: 12px; }
 
+/* Health score */
+.hs-card { display: flex; gap: 26px; align-items: flex-start; }
+.hs-ring { flex: none; width: 132px; height: 132px; position: relative; }
+.hs-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.hs-ring .bg { stroke: var(--panel-2); }
+.hs-ring .fg { transition: stroke-dashoffset 0.6s ease; }
+.hs-num { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.hs-num b { font-size: 38px; line-height: 1; }
+.hs-body { flex: 1; min-width: 0; }
+.hs-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.hs-item { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; }
+.hs-item .hs-t { flex: 1; min-width: 0; }
+.hs-pts { font-weight: 700; min-width: 34px; text-align: right; }
+.hs-ok { color: var(--muted); }
+
 /* Modal and toast */
 .modal { position: fixed; inset: 0; background: rgba(5, 6, 10, 0.65); display: grid; place-items: center; z-index: 10; }
 .modal-box { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 22px; width: min(460px, 90vw); }

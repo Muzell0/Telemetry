@@ -73,7 +73,8 @@ const getDrives = () => (drivesP ??= call("drives"));
 
 /* ---------- overview ---------- */
 async function renderOverview() {
-  const ov = await call("overview");
+  const ov = (ovData = await call("overview"));
+  renderHealth();
   $("#ov-drives").innerHTML = (ov.drives || []).map((d) => {
     const used = d.total - d.free;
     const pct = d.total ? (used / d.total) * 100 : 0;
@@ -126,6 +127,7 @@ async function startScan() {
   try {
     scanData = await call("scan");
     renderResults();
+    renderHealth();
     show("#clean-results");
   } catch (e) {
     show("#clean-start");
@@ -214,6 +216,7 @@ $("#clean-go").onclick = async () => {
   try {
     const res = await call("clean", { req });
     renderDone(res, req);
+    scanData = null; // junk was cleared, so the health score stops counting it
   } catch (e) {
     toast("Cleaning stopped: " + e);
     show("#clean-results");
@@ -727,6 +730,7 @@ document.addEventListener("change", async (e) => {
   t.disabled = true;
   try {
     it.enabled = await call("startup_set", { id: it.id, on: want });
+    renderHealth();
     toast(it.enabled === want ? `${it.name} will ${want ? "" : "no longer "}open when you sign in` : "Windows didn't take that change.");
   } catch (err) {
     toast(String(err));
@@ -968,6 +972,7 @@ async function checkUpdates() {
     updates = (await call("updates_list")) || [];
     Object.keys(upState).forEach((k) => delete upState[k]);
     renderUpdates();
+    renderHealth();
   } catch (e) {
     updates = null;
     $("#up-checking").classList.add("hidden");
@@ -1285,6 +1290,83 @@ function demoSensors() {
     gpus: [{ name: "NVIDIA GeForce RTX 4070 SUPER", load: w(92, 6), temp: w(66, 3, 15), fan: w(48, 4, 15), power: w(198, 14), power_limit: 220, clock: w(2715, 40), vram_used: 9.6 * DGB, vram_total: 12 * DGB }],
     disk_read: w(4e6, 4e6, 3), disk_write: w(1.2e6, 1e6, 4), disk_active: w(6, 5, 3), net_down: w(1.6e6, 1.2e6, 5), net_up: w(90e3, 60e3, 5), board_temp: 41.8,
   };
+}
+
+/* ---------- health score ---------- */
+// Each check: [points off, title, detail, page that fixes it]. Only data already loaded is used,
+// so nothing slow runs just for the score. App updates and junk count once you've checked them.
+let ovData = null;
+async function healthChecks() {
+  const out = [];
+  const [ov, ds, sp, st] = await Promise.all([
+    ovData ? Promise.resolve(ovData) : call("overview"),
+    getDrives().catch(() => null),
+    getSpecs().catch(() => null),
+    getStartup().catch(() => null),
+  ]);
+  ovData = ov;
+  for (const d of ov?.drives || []) {
+    const pct = d.total ? (d.free / d.total) * 100 : 100;
+    const isC = d.letter.toUpperCase() === "C:";
+    if (isC && pct < 5) out.push([25, `${d.letter} is almost full`, `Only ${fmt(d.free)} left. Windows slows down and updates fail when it's this full.`, "clean"]);
+    else if (isC && pct < 10) out.push([15, `${d.letter} is getting full`, `${fmt(d.free)} left. Aim for at least 15% free.`, "clean"]);
+    else if (isC && pct < 15) out.push([6, `${d.letter} is fairly full`, `${fmt(d.free)} left.`, "space"]);
+    else if (!isC && pct < 5) out.push([4, `${d.letter} is almost full`, `${fmt(d.free)} left.`, "space"]);
+  }
+  for (const d of arr(ds)) {
+    const h = (d.health || "").toLowerCase();
+    const life = typeof d.wear === "number" ? 100 - d.wear : null;
+    if (h === "unhealthy") out.push([35, `${d.name} reports a problem`, "Back up anything important on it now.", "drives"]);
+    else if (h === "warning") out.push([15, `${d.name} has a health warning`, "Keep a backup of what's on it.", "drives"]);
+    if (life != null && life < 50) out.push([15, `${d.name} is worn`, `${life}% life left. Plan to replace it.`, "drives"]);
+    else if (life != null && life < 80) out.push([4, `${d.name} has some wear`, `${life}% life left.`, "drives"]);
+    const nvme = (d.bus || "").toUpperCase() === "NVME";
+    if (d.temp && d.temp >= (nvme ? 70 : 55)) out.push([5, `${d.name} is running hot`, `${d.temp}°C. Check the airflow around it.`, "drives"]);
+    if ((d.readErrors || 0) + (d.writeErrors || 0) > 0) out.push([8, `${d.name} has read or write errors`, "Keep a backup of what's on it.", "drives"]);
+  }
+  if (Array.isArray(st)) {
+    const on = st.filter((x) => x.enabled).length;
+    if (on > 12) out.push([10, `${on} apps open when you sign in`, "Turning a few off makes startup faster.", "startup"]);
+    else if (on > 8) out.push([5, `${on} apps open when you sign in`, "Turning a few off makes startup faster.", "startup"]);
+  }
+  const up = sp?.os?.bootedHours;
+  if (up > 24 * 14) out.push([5, `Your PC has been on for ${hours(up)}`, "A restart clears out memory and finishes updates.", null]);
+  else if (up > 24 * 7) out.push([2, `Your PC has been on for ${hours(up)}`, "A restart now and then keeps things smooth.", null]);
+  const ram = arr(sp?.ram);
+  const rated = Math.max(0, ...ram.map((r) => r.speed || 0)), running = Math.max(0, ...ram.map((r) => r.configured || 0));
+  if (rated && running && running < rated * 0.9) out.push([3, "Your RAM runs below its rated speed", `${running} of ${rated} MT/s. Turning on XMP or EXPO in the BIOS gives free speed.`, "specs"]);
+  if (Array.isArray(updates)) {
+    const n = updates.filter((u) => !upState[u.id]?.ok).length;
+    if (n >= 10) out.push([6, `${n} apps have updates`, "Updates fix bugs and security holes.", "updates"]);
+    else if (n >= 3) out.push([3, `${n} apps have updates`, "Updates fix bugs and security holes.", "updates"]);
+  }
+  if (scanData) {
+    const junk = sum(scanData.items);
+    if (junk > 20 * 1024 ** 3) out.push([8, `${fmt(junk)} of junk found`, "Clear it on the Clean page.", "clean"]);
+    else if (junk > 5 * 1024 ** 3) out.push([4, `${fmt(junk)} of junk found`, "Clear it on the Clean page.", "clean"]);
+  }
+  return out.sort((a, b) => b[0] - a[0]);
+}
+
+let healthBusy = false;
+async function renderHealth() {
+  if (healthBusy) { renderHealth.again = true; return; }
+  healthBusy = true;
+  try {
+    const checks = await healthChecks();
+    const score = Math.max(0, 100 - checks.reduce((a, c) => a + c[0], 0));
+    const [label, cls] = score >= 90 ? ["Great shape", "good"] : score >= 75 ? ["Good, with a few things to fix", "good"] : score >= 50 ? ["Needs a tune up", "warn"] : ["Needs attention", "bad"];
+    const color = { good: "var(--good)", warn: "var(--warn)", bad: "var(--bad)" }[cls];
+    const C = 2 * Math.PI * 54;
+    $("#hs-ring").innerHTML = `<svg viewBox="0 0 132 132"><circle class="bg" cx="66" cy="66" r="54" fill="none" stroke-width="12" /><circle class="fg" cx="66" cy="66" r="54" fill="none" stroke-width="12" stroke-linecap="round" stroke="${color}" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - score / 100)}" /></svg><div class="hs-num"><b>${score}</b><span class="muted small">of 100</span></div>`;
+    $("#hs-title").textContent = label;
+    $("#hs-list").innerHTML = checks.length
+      ? checks.slice(0, 6).map(([pts, t, d, page]) => `<div class="hs-item"><span class="hs-pts warn">-${pts}</span><div class="hs-t"><div>${esc(t)}</div><div class="muted small">${esc(d)}</div></div>${page ? `<button class="btn ghost small" data-goto="${page}">Fix</button>` : ""}</div>`).join("")
+      : '<div class="hs-ok">Nothing to fix right now. Check app updates and run a junk scan for the full picture.</div>';
+  } finally {
+    healthBusy = false;
+    if (renderHealth.again) { renderHealth.again = false; renderHealth(); }
+  }
 }
 
 /* ---------- start (last, so all demo data above is ready) ---------- */
