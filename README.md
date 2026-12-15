@@ -18,6 +18,18 @@ It never touches games, programs, documents, downloads, photos, saves, or browse
 - **Space map:** pick a drive and see what fills it, WizTree style. A box map of folders you can click into, the biggest items in each folder, the biggest files anywhere inside it, and an **Open in Explorer** button for each one. Scanning only reads sizes; nothing is changed.
 - **Uninstall:** every installed program (from Windows' own installed programs list) with publisher, install date and real size on disk, plus search and sort. **Uninstall** runs the program's own uninstaller after you confirm. Then Telemetry can check its install folder for leftovers, shows every path inside, and deletes that folder only if you say so. It never edits the registry and never removes shared or system folders.
 
+## What v0.3 adds
+- **Startup apps:** everything that opens when you sign in (Run keys, Startup folders, sign-in scheduled tasks) with an on/off switch. It works like Task Manager's Startup tab, so nothing is deleted and any app can be turned back on.
+- **Processes:** what's running right now, grouped by app, with live CPU, memory and disk use, plus **End task**. Core Windows processes and anything in the Windows folder can't be ended.
+- **App updates:** every app winget can update, with **Update** and **Update all**. Uses winget, Windows' own app installer.
+- **Speed test:** ping, jitter, download and upload against Cloudflare's public speed test servers, with a plain-English verdict.
+- **Drive speed test:** on the Drives page. Big-file and small-file read and write speeds, measured straight from the drive. It writes one test file and deletes it afterwards.
+
+## What v0.4 adds
+- **Health score:** a 0 to 100 score on the Overview page with what's costing points and a Fix button for each.
+- **Sensors:** live CPU load and real clock speed, GPU load, temperature, fan, power and video memory (full detail on NVIDIA), memory, drive activity and network, with 90-second graphs. No extra drivers, so there's no exact CPU temperature.
+- **Privacy and tweaks:** 12 privacy switches (ad tracking, suggestions, tips, web results in Start search and more) that can each be switched back, and an **NVIDIA shader cache size cap** (the same setting as the NVIDIA App).
+
 ## Getting the exe
 Every push to `main` builds `Telemetry.exe` on GitHub Actions and puts it on the **Latest build** release (Releases on the repo page). Pushing a tag like `v0.1.0` makes a versioned release too.
 
@@ -34,11 +46,20 @@ The exe asks for admin when it opens, because cleaning system caches and reading
 - `src-tauri/src/sys.rs` drive space, drive health, specs, TRIM
 - `src-tauri/src/space.rs` Space map scan (walkdir) and folder/biggest-file queries
 - `src-tauri/src/uninstall.rs` installed programs list, running uninstallers, leftover sweep
+- `src-tauri/src/startup.rs` startup apps and their on/off switches
+- `src-tauri/src/procs.rs` running processes and End task
+- `src-tauri/src/updates.rs` app updates through winget
+- `src-tauri/src/speedtest.rs` internet speed test (curl.exe and Cloudflare)
+- `src-tauri/src/bench.rs` drive speed test
+- `src-tauri/src/sensors.rs` live sensors (performance counters, nvidia-smi, sysinfo)
+- `src-tauri/src/nvidia.rs` NVIDIA shader cache size (NVAPI)
+- `src-tauri/src/privacy.rs` privacy switches
 - `src-tauri/src/util.rs` PowerShell runner, safe delete, folder sizes
 - `.github/workflows/build.yml` Windows build
 
 ## Roadmap
-- v0.2 Space map (WizTree-style scan and treemap) and Uninstaller (BCU-style with leftover sweep). Done.
+- v0.2 Space map and Uninstaller. Done.
+- v0.3 Startup apps and processes, app updates via winget, speed test, drive benchmark. Done.
+- v0.4 Sensors and a health score, NVIDIA shader cache cap, privacy toggles. Done.
 - Later: read the NTFS Master File Table directly for a much faster Space map scan
-- v0.3 Startup apps and processes, app updates via winget, speed test, drive benchmark
-- v0.4 Sensors and a health score, NVIDIA shader cache cap, privacy toggles
+- Later: exact CPU temperature (needs a signed hardware driver, so it's a bigger decision)
