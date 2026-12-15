@@ -23,6 +23,7 @@
       <button class="nav" data-page="uninstall"><span class="dot"></span>Uninstall</button>
       <div class="nav-label">Speed up</div>
       <button class="nav" data-page="startup"><span class="dot"></span>Startup apps</button>
+      <button class="nav" data-page="procs"><span class="dot"></span>Processes</button>
       <div class="nav-label">Check</div>
       <button class="nav" data-page="drives"><span class="dot"></span>Drives</button>
       <button class="nav" data-page="specs"><span class="dot"></span>Specs</button>
@@ -228,6 +229,33 @@
       <div class="card un-card">
         <div class="st-head"><span>App</span><span>Starts from</span><span id="st-count"></span></div>
         <div id="st-list"><div class="muted un-empty">Reading startup apps...</div></div>
+      </div>
+    </section>
+    <!-- PROCESSES -->
+    <section class="page" id="page-procs">
+      <header class="page-head">
+        <h1>Processes</h1>
+        <p class="muted">What's running right now and how hard it works your PC. Updates every few seconds.</p>
+      </header>
+      <div class="tiles">
+        <div class="card tile-stat"><div class="card-title">CPU</div><div class="big" id="pr-cpu">-</div><div class="meter"><div id="pr-cpu-bar" style="width:0%"></div></div></div>
+        <div class="card tile-stat"><div class="card-title">Memory</div><div class="big" id="pr-mem">-</div><div class="meter"><div id="pr-mem-bar" style="width:0%"></div></div></div>
+        <div class="card tile-stat"><div class="card-title">Running</div><div class="big" id="pr-count">-</div><div class="muted small" id="pr-apps"></div></div>
+      </div>
+      <div class="card un-tools">
+        <input class="input" id="pr-search" type="search" placeholder="Search apps" spellcheck="false" />
+        <label class="muted small un-sort">Sort by
+          <select class="input" id="pr-sort">
+            <option value="memory">Memory</option>
+            <option value="cpu">CPU</option>
+            <option value="disk">Disk</option>
+            <option value="name">Name</option>
+          </select>
+        </label>
+      </div>
+      <div class="card un-card">
+        <div class="pr-head"><span>App</span><span>CPU</span><span>Memory</span><span>Disk</span><span></span></div>
+        <div id="pr-list"><div class="muted un-empty">Reading running apps...</div></div>
       </div>
     </section>
   </main>

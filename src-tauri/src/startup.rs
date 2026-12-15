@@ -79,7 +79,7 @@ pub fn approved_bytes(on: bool, filetime: u64) -> Vec<u8> {
 /// The program inside a startup command (quotes, env vars and rundll32 handled).
 pub fn program_of(command: &str) -> String {
     let Some((exe, args)) = split_command(&expand(command)) else { return String::new() };
-    let file = Path::new(&exe).file_name().map(|f| f.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let file = exe.rsplit(['\\', '/']).next().unwrap_or("").to_lowercase();
     // rundll32 "C:\x\thing.dll",Entry: the DLL is the interesting part
     if file == "rundll32.exe" || file == "rundll32" {
         if let Some((dll, _)) = split_command(&args) {
@@ -258,7 +258,7 @@ fn task_items() -> Vec<StartupItem> {
 }
 
 /// Publisher and description for each program, plus shortcut targets. One PowerShell call.
-fn file_info(paths: &[String]) -> HashMap<String, (String, String, String)> {
+pub(crate) fn file_info(paths: &[String]) -> HashMap<String, (String, String, String)> {
     let list: Vec<String> = paths.iter().filter(|p| !p.is_empty()).map(|p| psq(p)).collect();
     if list.is_empty() {
         return HashMap::new();

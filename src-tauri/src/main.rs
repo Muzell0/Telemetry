@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod clean;
+mod procs;
 mod space;
 mod startup;
 mod sys;
@@ -28,7 +29,9 @@ fn main() {
             uninstall::leftovers,
             uninstall::sweep,
             startup::startup_list,
-            startup::startup_set
+            startup::startup_set,
+            procs::processes,
+            procs::process_end
         ])
         .run(tauri::generate_context!())
         .expect("error while running Telemetry");

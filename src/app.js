@@ -54,6 +54,7 @@ function go(page) {
   if (page === "space" && !loaded.space) { loaded.space = true; renderSpaceStart(); }
   if (page === "uninstall" && !loaded.uninstall) { loaded.uninstall = true; loadPrograms(); }
   if (page === "startup" && !loaded.startup) { loaded.startup = true; loadStartup(); }
+  if (page === "procs") startProcs(); else stopProcs();
   if (page === "space" && spaceView) drawMap();
 }
 $$(".nav[data-page]").forEach((n) => (n.onclick = () => go(n.dataset.page)));
@@ -784,6 +785,8 @@ function demo(cmd, args = {}) {
     return wait({ name: p.name, folder, size: 240 * MB, paths, total: paths.length, blocked: p.id === "HKLM|Vendor" ? "Another installed program uses this folder." : null }, 500);
   }
   if (cmd === "sweep") return wait({ freed: 240 * MB, some_left: false }, 700);
+  if (cmd === "processes") return wait(demoProcs(), 200);
+  if (cmd === "process_end") return wait(1, 300);
   if (cmd === "startup_list") return wait(DEMO_STARTUP.map((x) => ({ ...x })), 600);
   if (cmd === "startup_set") { const it = DEMO_STARTUP.find((x) => x.id === args.id); it.enabled = args.on; return wait(args.on, 250); }
   return wait(null);
@@ -856,6 +859,89 @@ const DEMO_STARTUP = [
   { id: "folder|Medal.lnk", name: "Medal", command: "C:\\Users\\you\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\Medal.lnk", path: "C:\\Users\\you\\AppData\\Local\\Medal\\Medal.exe", publisher: "Medal B.V.", description: "Medal", source: "Your Startup folder", enabled: true },
   { id: "task|\\OneDrive Standalone Update Task", name: "OneDrive Standalone Update Task", command: "%localappdata%\\Microsoft\\OneDrive\\OneDriveStandaloneUpdater.exe", path: "", publisher: "Microsoft Corporation", description: "", source: "Scheduled task at sign in", enabled: true },
 ];
+
+/* ---------- processes ---------- */
+let procData = null, procTimer = null, procBusy = false;
+function startProcs() {
+  if (procTimer) return;
+  loadProcs();
+  procTimer = setInterval(loadProcs, 2500);
+}
+function stopProcs() { clearInterval(procTimer); procTimer = null; }
+async function loadProcs() {
+  if (procBusy || document.hidden || !$("#modal").classList.contains("hidden")) return;
+  procBusy = true;
+  try { procData = await call("processes"); renderProcs(); }
+  catch (e) { $("#pr-list").innerHTML = `<div class="muted un-empty">Could not read running apps: ${esc(e)}</div>`; }
+  finally { procBusy = false; }
+}
+$("#pr-search").oninput = () => procData && renderProcs();
+$("#pr-sort").onchange = () => procData && renderProcs();
+const rate = (b) => (b >= 1024 * 1024 ? (b / 1024 / 1024).toFixed(1) + " MB/s" : b >= 1024 ? Math.round(b / 1024) + " KB/s" : "0 MB/s");
+
+function renderProcs() {
+  const d = procData;
+  const memPct = d.mem_total ? (d.mem_used / d.mem_total) * 100 : 0;
+  $("#pr-cpu").textContent = Math.round(d.cpu) + "%";
+  $("#pr-cpu-bar").style.width = Math.min(100, d.cpu) + "%";
+  $("#pr-mem").textContent = `${fmt(d.mem_used)} of ${fmt(d.mem_total)}`;
+  $("#pr-mem-bar").style.width = memPct.toFixed(1) + "%";
+  $("#pr-mem-bar").parentElement.className = "meter " + (memPct > 90 ? "bad" : memPct > 80 ? "warn" : "");
+  $("#pr-count").textContent = `${d.count} processes`;
+  $("#pr-apps").textContent = `from ${d.apps.length} programs`;
+  const q = $("#pr-search").value.trim().toLowerCase();
+  const by = $("#pr-sort").value;
+  const list = d.apps.filter((a) => !q || `${a.name} ${a.description} ${a.publisher}`.toLowerCase().includes(q));
+  list.sort({ memory: (a, b) => b.memory - a.memory, cpu: (a, b) => b.cpu - a.cpu || b.memory - a.memory, disk: (a, b) => b.disk - a.disk || b.memory - a.memory, name: (a, b) => a.name.localeCompare(b.name) }[by]);
+  $("#pr-list").innerHTML = list.slice(0, 150).map((a) => {
+    const sub = [a.description && a.description.toLowerCase() !== a.name.toLowerCase() ? a.description : "", a.publisher].filter(Boolean).join(" · ");
+    const endBtn = a.can_end
+      ? `<button class="btn ghost small danger" data-end="${esc(a.name)}">End task</button>`
+      : `<button class="btn ghost small" disabled title="${esc(a.why_not)}">End task</button>`;
+    const reveal = a.path ? `<button class="btn ghost small" data-reveal="${esc(a.path)}">Open in Explorer</button>` : "";
+    return `<div class="pr-row">
+      <div class="pname"><div class="pn" title="${esc(a.path)}">${esc(a.name)}${a.count > 1 ? `<span class="pr-count">x${a.count}</span>` : ""}</div><div class="muted small">${esc(sub) || "&nbsp;"}</div></div>
+      <div class="${a.cpu >= 20 ? "hot" : ""}">${a.cpu.toFixed(1)}%</div>
+      <div class="${a.memory >= 2 * 1024 ** 3 ? "hot" : ""}">${fmt(a.memory)}</div>
+      <div class="muted">${rate(a.disk)}</div>
+      <div class="pact">${reveal}${endBtn}</div>
+    </div>`;
+  }).join("") || '<div class="muted un-empty">No apps match your search.</div>';
+}
+
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-end]");
+  if (!b) return;
+  const name = b.dataset.end;
+  const a = procData?.apps.find((x) => x.name === name);
+  const many = a && a.count > 1 ? ` all ${a.count} of its processes` : "";
+  if (!(await confirmBox(`End ${name}?`, `This closes ${esc(name)}${many} right away. Anything you haven't saved in it will be lost.`, "End task"))) return;
+  try {
+    const n = await call("process_end", { name });
+    toast(n ? `${name} was closed` : `${name} didn't close. It may need to be closed from its own window.`);
+  } catch (err) { toast(String(err)); }
+  loadProcs();
+});
+function demoProcs() {
+  const j = (v, s = 0.3) => v * (1 - s / 2 + Math.random() * s);
+  const app = (name, description, publisher, count, cpu, memory, disk, can_end = true, why_not = "") =>
+    ({ name, description, publisher, path: can_end ? `C:\\Program Files\\${name}\\${name}.exe` : `C:\\Windows\\System32\\${name}.exe`, count, cpu: Math.round(j(cpu) * 10) / 10, memory: j(memory, 0.05), disk: j(disk), can_end, why_not });
+  const apps = [
+    app("chrome", "Google Chrome", "Google LLC", 23, 4.2, 2.9 * DGB, 90000),
+    app("Discord", "Discord", "Discord Inc.", 7, 1.1, 780 * DMB, 4000),
+    app("steamwebhelper", "Steam Client WebHelper", "Valve Corporation", 9, 0.6, 640 * DMB, 0),
+    app("Spotify", "Spotify", "Spotify Ltd", 6, 0.8, 410 * DMB, 12000),
+    app("Overwatch", "Overwatch", "Blizzard Entertainment", 1, 31.5, 5.1 * DGB, 4.2 * DMB),
+    app("Medal", "Medal", "Medal B.V.", 4, 2.3, 520 * DMB, 1.1 * DMB),
+    app("Code", "Visual Studio Code", "Microsoft Corporation", 11, 0.9, 1.3 * DGB, 22000),
+    app("svchost", "Host Process for Windows Services", "Microsoft Corporation", 84, 1.4, 1.1 * DGB, 60000, false, "Windows needs this to run."),
+    app("explorer", "Windows Explorer", "Microsoft Corporation", 1, 0.4, 210 * DMB, 0, false, "Windows needs this to run."),
+    app("MsMpEng", "Antimalware Service Executable", "Microsoft Corporation", 1, 0.7, 330 * DMB, 140000, false, "Windows needs this to run."),
+    app("dwm", "Desktop Window Manager", "Microsoft Corporation", 1, 2.1, 160 * DMB, 0, false, "Windows needs this to run."),
+    app("NVIDIA app", "NVIDIA App", "NVIDIA Corporation", 3, 0.2, 290 * DMB, 0),
+  ];
+  return { apps, cpu: Math.round(j(46) * 10) / 10, mem_used: 21.4 * DGB, mem_total: 31.9 * DGB, count: 291 };
+}
 
 /* ---------- start (last, so all demo data above is ready) ---------- */
 renderOverview();

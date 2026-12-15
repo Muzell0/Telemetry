@@ -250,6 +250,20 @@ input[type=checkbox].tog:disabled { opacity: 0.5; cursor: wait; }
 .st-act { display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
 .st-state { font-size: 12px; min-width: 22px; text-align: right; }
 
+/* Processes */
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 14px; }
+.tiles .card { margin: 0; }
+.tile-stat .big { font-size: 26px; font-weight: 700; margin-bottom: 8px; }
+.pr-head, .pr-row { display: grid; grid-template-columns: minmax(0, 1fr) 70px 90px 90px 230px; gap: 12px; align-items: center; padding: 9px 18px; }
+.pr-head { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 1px; border-bottom: 1px solid var(--line); }
+.pr-head span:not(:first-child), .pr-row > div:not(:first-child) { text-align: right; }
+.pr-row { border-bottom: 1px solid rgba(35, 40, 56, 0.6); }
+.pr-row:last-child { border-bottom: 0; }
+.pr-row:hover { background: var(--panel-2); }
+.pr-count { color: var(--muted); font-weight: 400; font-size: 12px; margin-left: 6px; }
+.hot { color: var(--warn); font-weight: 600; }
+.btn:disabled { opacity: 0.4; cursor: default; }
+
 /* Modal and toast */
 .modal { position: fixed; inset: 0; background: rgba(5, 6, 10, 0.65); display: grid; place-items: center; z-index: 10; }
 .modal-box { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 22px; width: min(460px, 90vw); }
