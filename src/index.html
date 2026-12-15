@@ -28,6 +28,7 @@
       <div class="nav-label">Check</div>
       <button class="nav" data-page="drives"><span class="dot"></span>Drives</button>
       <button class="nav" data-page="specs"><span class="dot"></span>Specs</button>
+      <button class="nav" data-page="sensors"><span class="dot"></span>Sensors</button>
       <button class="nav" data-page="speed"><span class="dot"></span>Speed test</button>
     </nav>
     <div class="sidebar-foot">v0.2.0</div>
@@ -304,6 +305,19 @@
         <button class="btn primary" id="spd-go">Start test</button>
       </div>
       <div class="muted small" id="spd-foot">Uses Cloudflare's public speed test servers. Mbps means megabits per second.</div>
+    </section>
+    <!-- SENSORS -->
+    <section class="page" id="page-sensors">
+      <header class="page-head">
+        <h1>Sensors</h1>
+        <p class="muted">Live readings from your PC. The lines show the last 90 seconds. Hover a line to see a moment.</p>
+      </header>
+      <div id="sn-tiles" class="sn-grid"><div class="card muted">Reading sensors...</div></div>
+      <div class="card">
+        <div class="card-title">Temperatures</div>
+        <div id="sn-temps" class="sn-temps"><div class="muted">Reading...</div></div>
+        <div class="muted small sn-note">Windows doesn't share the exact CPU temperature without installing a special driver, so Telemetry doesn't show one. The board sensor, when your PC has one, is a rough stand in.</div>
+      </div>
     </section>
   </main>
 

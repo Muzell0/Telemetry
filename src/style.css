@@ -291,6 +291,24 @@ input[type=checkbox].tog:disabled { opacity: 0.5; cursor: wait; }
 .sp-tile.done .sp-num { background: linear-gradient(135deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 #spd-foot { margin-top: 4px; }
 
+/* Sensors */
+.sn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; margin-bottom: 14px; }
+.sn-grid .card { margin: 0; }
+.sn-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.sn-val { font-size: 30px; font-weight: 700; line-height: 1.2; }
+.sn-sub { min-height: 18px; }
+.spark { position: relative; height: 54px; margin-top: 10px; }
+.spark svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.spark .grid { stroke: var(--line); stroke-width: 1; }
+.spark .ln { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.spark .ar { fill: rgba(56, 220, 240, 0.08); stroke: none; }
+.spark .cross { stroke: var(--muted); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.spark-tip { position: absolute; top: -6px; transform: translate(-50%, -100%); background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px; font-size: 11px; white-space: nowrap; pointer-events: none; }
+.sn-temps { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.temp-chip { background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.temp-chip .t { font-size: 20px; font-weight: 700; }
+.sn-note { margin-top: 12px; }
+
 /* Modal and toast */
 .modal { position: fixed; inset: 0; background: rgba(5, 6, 10, 0.65); display: grid; place-items: center; z-index: 10; }
 .modal-box { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 22px; width: min(460px, 90vw); }

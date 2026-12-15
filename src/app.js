@@ -55,6 +55,7 @@ function go(page) {
   if (page === "uninstall" && !loaded.uninstall) { loaded.uninstall = true; loadPrograms(); }
   if (page === "startup" && !loaded.startup) { loaded.startup = true; loadStartup(); }
   if (page === "procs") startProcs(); else stopProcs();
+  if (page === "sensors") startSensors(); else stopSensors();
   if (page === "updates" && !loaded.updates) { loaded.updates = true; checkUpdates(); }
   if (page === "speed" && !loaded.speed) { loaded.speed = true; showLastSpeed(); }
   if (page === "space" && spaceView) drawMap();
@@ -796,6 +797,7 @@ function demo(cmd, args = {}) {
   if (cmd === "update_app") return wait(args.id === "Zoom.Zoom" ? { ok: false, message: "The app is open. Close it and try again." } : { ok: true, message: "Updated" }, 1200);
   if (cmd === "speed_test") return wait({ ping: 12.4, jitter: 1.8, down: 487.3, up: 41.2, isp: "Comcast Cable", server: "Chicago, US" }, 3000);
   if (cmd === "bench") return wait({ seq_write: 5120.4, seq_read: 6830.9, rand_read: 78.2, rand_write: 214.6, rand_read_iops: 19091, rand_write_iops: 52392, test_size: 1073741824 }, 2800);
+  if (cmd === "sensors") return wait(demoSensors(), 120);
   if (cmd === "startup_list") return wait(DEMO_STARTUP.map((x) => ({ ...x })), 600);
   if (cmd === "startup_set") { const it = DEMO_STARTUP.find((x) => x.id === args.id); it.enabled = args.on; return wait(args.on, 250); }
   return wait(null);
@@ -1159,6 +1161,130 @@ function demoBenchSteps(cb) {
   setTimeout(() => cb({ phase: "seq_read", result: { ...r, seq_write: 5120.4 } }), 700);
   setTimeout(() => cb({ phase: "rand_read", result: { ...r, seq_write: 5120.4, seq_read: 6830.9 } }), 1400);
   setTimeout(() => cb({ phase: "rand_write", result: { ...r, seq_write: 5120.4, seq_read: 6830.9, rand_read: 78.2 } }), 2100);
+}
+
+/* ---------- sensors ---------- */
+const SN_POINTS = 60;
+const snHist = {};    // key -> recent values
+let snTimer = null, snBusy = false, snLast = null;
+function startSensors() {
+  if (snTimer) return;
+  readSensors();
+  snTimer = setInterval(readSensors, 1500);
+}
+function stopSensors() { clearInterval(snTimer); snTimer = null; }
+function push(key, v) {
+  const h = (snHist[key] ??= []);
+  h.push(v == null ? null : Number(v));
+  if (h.length > SN_POINTS) h.shift();
+  return h;
+}
+const ghz = (mhz) => (mhz / 1000).toFixed(2) + " GHz";
+const mbit = (bps) => { const m = (bps * 8) / 1e6; return (m >= 10 ? Math.round(m) : m.toFixed(1)) + " Mbps"; };
+const bytesRate = (b) => (b >= 1e6 ? (b / 1e6).toFixed(1) + " MB/s" : Math.round(b / 1e3) + " KB/s");
+function tempClass(t, hot, warm) { return t >= hot ? "bad" : t >= warm ? "warn" : "good"; }
+
+async function readSensors() {
+  if (snBusy || document.hidden) return;
+  snBusy = true;
+  try { snLast = await call("sensors"); renderSensors(snLast); }
+  catch (e) { $("#sn-tiles").innerHTML = `<div class="card muted">Could not read sensors: ${esc(e)}</div>`; }
+  finally { snBusy = false; }
+}
+
+// tiles: [key, title, value text, sub text, history, max (null = auto), format for hover]
+function renderSensors(s) {
+  const tiles = [];
+  const memPct = s.mem_total ? (s.mem_used / s.mem_total) * 100 : null;
+  if (s.cpu_load != null) {
+    const sub = s.cpu_clock ? `${ghz(s.cpu_clock)} right now${s.cpu_base ? ` (base ${ghz(s.cpu_base)})` : ""}` : "";
+    tiles.push(["cpu", "CPU", Math.round(s.cpu_load) + "%", sub, push("cpu", s.cpu_load), 100, (v) => Math.round(v) + "%"]);
+  }
+  (s.gpus || []).forEach((g, i) => {
+    const k = "gpu" + i;
+    const bits = [];
+    if (g.fan != null) bits.push(`fan ${Math.round(g.fan)}%`);
+    if (g.power != null) bits.push(`${Math.round(g.power)} W${g.power_limit ? " of " + Math.round(g.power_limit) + " W" : ""}`);
+    if (g.clock != null) bits.push(ghz(g.clock));
+    if (g.load != null) tiles.push([k, s.gpus.length > 1 ? `GPU ${i + 1}` : "GPU", Math.round(g.load) + "%", bits.join(" · ") || g.name, push(k, g.load), 100, (v) => Math.round(v) + "%"]);
+    if (g.temp != null) tiles.push([k + "t", "GPU temperature", Math.round(g.temp) + "°C", g.name, push(k + "t", g.temp), null, (v) => Math.round(v) + "°C", tempClass(g.temp, 85, 75)]);
+    if (g.vram_used != null) {
+      const sub = g.vram_total ? `${fmt(g.vram_used)} of ${fmt(g.vram_total)}` : fmt(g.vram_used);
+      const pct = g.vram_total ? (g.vram_used / g.vram_total) * 100 : null;
+      tiles.push([k + "m", "Video memory", pct != null ? Math.round(pct) + "%" : fmt(g.vram_used), sub, push(k + "m", pct ?? g.vram_used / 1024 ** 3), pct != null ? 100 : null, (v) => (pct != null ? Math.round(v) + "%" : v.toFixed(1) + " GB")]);
+    }
+  });
+  if (memPct != null) tiles.push(["mem", "Memory", Math.round(memPct) + "%", `${fmt(s.mem_used)} of ${fmt(s.mem_total)}`, push("mem", memPct), 100, (v) => Math.round(v) + "%"]);
+  if (s.disk_active != null) tiles.push(["disk", "Drive activity", Math.round(s.disk_active) + "%", `Read ${bytesRate(s.disk_read || 0)} · Write ${bytesRate(s.disk_write || 0)}`, push("disk", s.disk_active), 100, (v) => Math.round(v) + "%"]);
+  tiles.push(["net", "Internet and network", mbit(s.net_down), `Down now. Up ${mbit(s.net_up)}`, push("net", s.net_down), null, (v) => mbit(v)]);
+
+  $("#sn-tiles").innerHTML = tiles.map(([key, title, val, sub, hist, max, , cls]) => `
+    <div class="card" data-sn="${key}">
+      <div class="sn-top"><div class="card-title">${esc(title)}</div></div>
+      <div class="sn-val ${cls || ""}">${esc(val)}</div>
+      <div class="muted small sn-sub">${esc(sub)}</div>
+      <div class="spark">${spark(hist, max)}</div>
+    </div>`).join("");
+  snFormats = Object.fromEntries(tiles.map((t) => [t[0], t[6]]));
+  if (snMouse) snHover(snMouse); // keep the hover readout through refreshes
+
+  const temps = [];
+  (s.gpus || []).forEach((g) => g.temp != null && temps.push([g.name, g.temp, tempClass(g.temp, 85, 75)]));
+  if (s.board_temp != null) temps.push(["Board sensor (rough)", s.board_temp, tempClass(s.board_temp, 90, 75)]);
+  getDrives().then((ds) => {
+    arr(ds).forEach((d) => d.temp && temps.push([d.name, d.temp, tempCls(d.temp, (d.bus || "").toUpperCase() === "NVME")]));
+    $("#sn-temps").innerHTML = temps.map(([n, t, c]) => `<div class="temp-chip"><div class="small">${esc(n)}</div><div class="t ${c}">${Math.round(t)}°C</div></div>`).join("") || '<div class="muted">No temperature sensors found.</div>';
+  });
+}
+let snFormats = {};
+
+// A 2px line over a faint fill. Fixed 0 to max for percentages, auto scale for rates.
+function spark(hist, max) {
+  const W = 300, H = 54;
+  const vals = hist.map((v) => v ?? 0);
+  const top = max ?? Math.max(1, ...vals) * 1.15;
+  const lo = max ? 0 : 0;
+  const step = W / (SN_POINTS - 1);
+  const x0 = W - (vals.length - 1) * step;
+  const pts = vals.map((v, i) => `${(x0 + i * step).toFixed(1)},${(H - ((v - lo) / (top - lo)) * H).toFixed(1)}`);
+  const area = pts.length > 1 ? `<polygon class="ar" points="${x0.toFixed(1)},${H} ${pts.join(" ")} ${W},${H}" />` : "";
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line class="grid" x1="0" y1="${H}" x2="${W}" y2="${H}" />${area}<polyline class="ln" points="${pts.join(" ")}" /></svg>`;
+}
+
+// Hover a sparkline: crosshair and the value at that moment.
+let snMouse = null;
+document.addEventListener("mousemove", (e) => {
+  snMouse = $("#page-sensors").contains(e.target) ? { clientX: e.clientX, clientY: e.clientY } : null;
+  snHover(snMouse);
+});
+function snHover(m) {
+  const el = m && document.elementFromPoint(m.clientX, m.clientY);
+  const sp = el && el.closest("#page-sensors .spark");
+  const e = m;
+  $$("#page-sensors .spark-tip, #page-sensors .spark .cross").forEach((x) => x.remove());
+  if (!sp) return;
+  const key = sp.closest("[data-sn]").dataset.sn;
+  const hist = snHist[key] || [];
+  if (!hist.length) return;
+  const r = sp.getBoundingClientRect();
+  const frac = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+  const fromEnd = Math.round((1 - frac) * (SN_POINTS - 1));
+  const idx = hist.length - 1 - fromEnd;
+  if (idx < 0 || hist[idx] == null) return;
+  const x = ((SN_POINTS - 1 - fromEnd) / (SN_POINTS - 1)) * 300;
+  sp.querySelector("svg").insertAdjacentHTML("beforeend", `<line class="cross" x1="${x}" y1="0" x2="${x}" y2="54" />`);
+  const ago = Math.round(fromEnd * 1.5);
+  sp.insertAdjacentHTML("beforeend", `<div class="spark-tip" style="left:${(x / 300) * 100}%">${esc((snFormats[key] || String)(hist[idx]))} <span class="muted">${ago ? ago + " s ago" : "now"}</span></div>`);
+}
+let demoT = 0;
+function demoSensors() {
+  demoT++;
+  const w = (base, amp, p = 7) => Math.max(0, base + amp * Math.sin(demoT / p) + (Math.random() - 0.5) * amp);
+  return {
+    cpu_load: w(38, 14), cpu_clock: w(4950, 180), cpu_base: 3700, mem_used: 21.4 * DGB + w(0, 0.3) * DGB, mem_total: 31.9 * DGB,
+    gpus: [{ name: "NVIDIA GeForce RTX 4070 SUPER", load: w(92, 6), temp: w(66, 3, 15), fan: w(48, 4, 15), power: w(198, 14), power_limit: 220, clock: w(2715, 40), vram_used: 9.6 * DGB, vram_total: 12 * DGB }],
+    disk_read: w(4e6, 4e6, 3), disk_write: w(1.2e6, 1e6, 4), disk_active: w(6, 5, 3), net_down: w(1.6e6, 1.2e6, 5), net_up: w(90e3, 60e3, 5), board_temp: 41.8,
+  };
 }
 
 /* ---------- start (last, so all demo data above is ready) ---------- */

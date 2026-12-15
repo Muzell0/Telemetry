@@ -3,6 +3,7 @@
 mod bench;
 mod clean;
 mod procs;
+mod sensors;
 mod space;
 mod speedtest;
 mod startup;
@@ -38,7 +39,8 @@ fn main() {
             updates::updates_list,
             updates::update_app,
             speedtest::speed_test,
-            bench::bench
+            bench::bench,
+            sensors::sensors
         ])
         .run(tauri::generate_context!())
         .expect("error while running Telemetry");
