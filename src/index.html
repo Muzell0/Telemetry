@@ -28,6 +28,7 @@
       <div class="nav-label">Check</div>
       <button class="nav" data-page="drives"><span class="dot"></span>Drives</button>
       <button class="nav" data-page="specs"><span class="dot"></span>Specs</button>
+      <button class="nav" data-page="speed"><span class="dot"></span>Speed test</button>
     </nav>
     <div class="sidebar-foot">v0.2.0</div>
   </aside>
@@ -283,6 +284,26 @@
           <div id="up-list"></div>
         </div>
       </div>
+    </section>
+    <!-- SPEED TEST -->
+    <section class="page" id="page-speed">
+      <header class="page-head">
+        <h1>Speed test</h1>
+        <p class="muted">How fast your internet is right now. Takes about 30 seconds.</p>
+      </header>
+      <div class="tiles speed-tiles">
+        <div class="card sp-tile" id="sp-t-ping"><div class="card-title">Ping</div><div class="sp-val"><span class="sp-num">-</span><span class="sp-unit">ms</span></div><div class="muted small" id="sp-jitter">Delay to the server. Lower is better.</div></div>
+        <div class="card sp-tile" id="sp-t-down"><div class="card-title">Download</div><div class="sp-val"><span class="sp-num">-</span><span class="sp-unit">Mbps</span></div><div class="muted small">Streaming, games and web pages.</div></div>
+        <div class="card sp-tile" id="sp-t-up"><div class="card-title">Upload</div><div class="sp-val"><span class="sp-num">-</span><span class="sp-unit">Mbps</span></div><div class="muted small">Video calls, streams and sending files.</div></div>
+      </div>
+      <div class="card cta">
+        <div>
+          <div class="cta-title" id="spd-title">Ready when you are</div>
+          <div class="muted" id="spd-sub">Close downloads and streams first for the most accurate result.</div>
+        </div>
+        <button class="btn primary" id="spd-go">Start test</button>
+      </div>
+      <div class="muted small" id="spd-foot">Uses Cloudflare's public speed test servers. Mbps means megabits per second.</div>
     </section>
   </main>
 

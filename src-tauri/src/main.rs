@@ -3,6 +3,7 @@
 mod clean;
 mod procs;
 mod space;
+mod speedtest;
 mod startup;
 mod sys;
 mod uninstall;
@@ -34,7 +35,8 @@ fn main() {
             procs::processes,
             procs::process_end,
             updates::updates_list,
-            updates::update_app
+            updates::update_app,
+            speedtest::speed_test
         ])
         .run(tauri::generate_context!())
         .expect("error while running Telemetry");

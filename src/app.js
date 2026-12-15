@@ -56,6 +56,7 @@ function go(page) {
   if (page === "startup" && !loaded.startup) { loaded.startup = true; loadStartup(); }
   if (page === "procs") startProcs(); else stopProcs();
   if (page === "updates" && !loaded.updates) { loaded.updates = true; checkUpdates(); }
+  if (page === "speed" && !loaded.speed) { loaded.speed = true; showLastSpeed(); }
   if (page === "space" && spaceView) drawMap();
 }
 $$(".nav[data-page]").forEach((n) => (n.onclick = () => go(n.dataset.page)));
@@ -790,6 +791,7 @@ function demo(cmd, args = {}) {
   if (cmd === "process_end") return wait(1, 300);
   if (cmd === "updates_list") return wait(DEMO_UPDATES.map((x) => ({ ...x })), 1500);
   if (cmd === "update_app") return wait(args.id === "Zoom.Zoom" ? { ok: false, message: "The app is open. Close it and try again." } : { ok: true, message: "Updated" }, 1200);
+  if (cmd === "speed_test") return wait({ ping: 12.4, jitter: 1.8, down: 487.3, up: 41.2, isp: "Comcast Cable", server: "Chicago, US" }, 3000);
   if (cmd === "startup_list") return wait(DEMO_STARTUP.map((x) => ({ ...x })), 600);
   if (cmd === "startup_set") { const it = DEMO_STARTUP.find((x) => x.id === args.id); it.enabled = args.on; return wait(args.on, 250); }
   return wait(null);
@@ -1031,6 +1033,74 @@ const DEMO_UPDATES = [
   { name: "Python 3.13", id: "Python.Python.3.13", version: "3.13.9", available: "3.13.11", source: "winget" },
   { name: "Microsoft Visual Studio Community 2022", id: "Microsoft.VisualStudio.2022.Comm\u2026", version: "17.12.3", available: "17.14.5", source: "winget" },
 ];
+
+/* ---------- speed test ---------- */
+let speedRunning = false;
+function speedTile(id, value, state) {
+  const t = $("#sp-t-" + id);
+  t.classList.toggle("active", state === "active");
+  t.classList.toggle("done", state === "done");
+  $(".sp-num", t).textContent = value == null ? (state === "active" ? "..." : "-") : value >= 100 || id === "ping" ? Math.round(value) : value.toFixed(1);
+}
+function speedVerdict(r) {
+  const d = r.down >= 300 ? "Very fast. Enough for a whole house of 4K streams and big downloads."
+    : r.down >= 100 ? "Fast. Great for 4K streaming and online games."
+    : r.down >= 25 ? "Good for HD streaming and gaming. Big downloads take a while."
+    : r.down >= 10 ? "Slow. HD video may buffer, especially with others online."
+    : "Very slow. Expect buffering and slow downloads.";
+  const p = r.ping <= 30 ? "Ping is great for gaming." : r.ping <= 70 ? "Ping is fine for most games." : "Ping is high, so online games may feel laggy.";
+  return `${d} ${p}`;
+}
+function showSpeed(r, when) {
+  speedTile("ping", r.ping, "done");
+  speedTile("down", r.down, "done");
+  speedTile("up", r.up, "done");
+  $("#sp-jitter").textContent = `Jitter ${r.jitter} ms. Lower is steadier.`;
+  $("#spd-title").textContent = speedVerdict(r).split(". ")[0] + ".";
+  $("#spd-sub").textContent = speedVerdict(r).split(". ").slice(1).join(". ");
+  $("#spd-foot").textContent = [r.isp && `Your provider: ${r.isp}`, r.server && `Test server: ${r.server}`, when && `Tested ${when}`].filter(Boolean).join(" · ");
+}
+function showLastSpeed() {
+  try {
+    const last = JSON.parse(localStorage.getItem("lastSpeed") || "null");
+    if (last) { showSpeed(last.r, new Date(last.at).toLocaleString()); $("#spd-go").textContent = "Test again"; }
+  } catch { /* no saved result */ }
+}
+$("#spd-go").onclick = async () => {
+  if (speedRunning) return;
+  speedRunning = true;
+  $("#spd-go").disabled = true;
+  $("#spd-title").textContent = "Testing...";
+  $("#spd-sub").textContent = "Measuring ping first, then download, then upload.";
+  ["ping", "down", "up"].forEach((k) => speedTile(k, null, ""));
+  const onStep = ({ phase, result }) => {
+    if (phase === "ping") speedTile("ping", null, "active");
+    if (phase === "down") { speedTile("ping", result.ping, "done"); speedTile("down", null, "active"); }
+    if (phase === "up") { speedTile("down", result.down, "done"); speedTile("up", null, "active"); }
+  };
+  let unlisten = null;
+  if (DEMO) demoSpeedSteps(onStep); else unlisten = await T.event.listen("speed-progress", (e) => onStep(e.payload));
+  try {
+    const r = await call("speed_test");
+    localStorage.setItem("lastSpeed", JSON.stringify({ r, at: Date.now() }));
+    showSpeed(r, "just now");
+    $("#spd-go").textContent = "Test again";
+  } catch (e) {
+    ["ping", "down", "up"].forEach((k) => speedTile(k, null, ""));
+    $("#spd-title").textContent = "The test didn't finish";
+    $("#spd-sub").textContent = String(e);
+  } finally {
+    if (unlisten) unlisten();
+    speedRunning = false;
+    $("#spd-go").disabled = false;
+  }
+};
+function demoSpeedSteps(cb) {
+  const r = { ping: 12.4, jitter: 1.8, down: 0, up: 0 };
+  cb({ phase: "ping", result: r });
+  setTimeout(() => cb({ phase: "down", result: r }), 800);
+  setTimeout(() => cb({ phase: "up", result: { ...r, down: 487.3 } }), 2000);
+}
 
 /* ---------- start (last, so all demo data above is ready) ---------- */
 renderOverview();
