@@ -15,7 +15,7 @@ A PC health app for Windows: clean hidden junk, check drive health, and see ever
 It never touches games, programs, documents, downloads, photos, saves, or browser history and passwords.
 
 ## Getting the exe
-Every push to `main` builds `Telemetry.exe` on GitHub Actions (Actions tab > latest run > Artifacts). Pushing a tag like `v0.1.0` also attaches it to a Release.
+Every push to `main` builds `Telemetry.exe` on GitHub Actions and puts it on the **Latest build** release (Releases on the repo page). Pushing a tag like `v0.1.0` makes a versioned release too.
 
 The exe asks for admin when it opens, because cleaning system caches and reading drive health need it. It isn't code-signed yet, so Windows SmartScreen shows "Windows protected your PC" the first time: click **More info > Run anyway**.
 
