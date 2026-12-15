@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Telemetry</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <img src="icon.png" alt="" />
+      <div>
+        <div class="brand-name">Telemetry</div>
+        <div class="brand-sub">PC health</div>
+      </div>
+    </div>
+    <nav>
+      <button class="nav active" data-page="overview"><span class="dot"></span>Overview</button>
+      <button class="nav" data-page="clean"><span class="dot"></span>Clean</button>
+      <button class="nav" data-page="drives"><span class="dot"></span>Drives</button>
+      <button class="nav" data-page="specs"><span class="dot"></span>Specs</button>
+      <div class="nav-label">Coming soon</div>
+      <button class="nav soon" disabled>Space map</button>
+      <button class="nav soon" disabled>Uninstall</button>
+      <button class="nav soon" disabled>Startup apps</button>
+      <button class="nav soon" disabled>App updates</button>
+      <button class="nav soon" disabled>Speed test</button>
+    </nav>
+    <div class="sidebar-foot">v0.1.0</div>
+  </aside>
+
+  <main>
+    <!-- OVERVIEW -->
+    <section class="page active" id="page-overview">
+      <header class="page-head">
+        <h1>Overview</h1>
+        <p class="muted" id="ov-hello">Checking your PC...</p>
+      </header>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">Storage</div>
+          <div id="ov-drives" class="drive-list"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">This PC</div>
+          <div id="ov-pc" class="kv"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Drive health</div>
+        <div id="ov-health" class="health-row"><div class="muted">Reading drive health...</div></div>
+      </div>
+      <div class="cta card">
+        <div>
+          <div class="cta-title">Find the hidden junk</div>
+          <div class="muted">Shader caches, installer leftovers, temp files and app caches that Windows never shows you.</div>
+        </div>
+        <button class="btn primary" id="ov-scan">Scan for junk</button>
+      </div>
+    </section>
+
+    <!-- CLEAN -->
+    <section class="page" id="page-clean">
+      <header class="page-head">
+        <h1>Clean</h1>
+        <p class="muted">Nothing is deleted until you press Clean.</p>
+      </header>
+
+      <div id="clean-start" class="card empty">
+        <div class="big-icon">◎</div>
+        <div class="cta-title">Scan for junk</div>
+        <div class="muted">Takes about a minute. It only looks, nothing gets touched.</div>
+        <button class="btn primary" id="clean-scan">Start scan</button>
+      </div>
+
+      <div id="clean-scanning" class="card empty hidden">
+        <div class="spinner"></div>
+        <div class="cta-title">Scanning...</div>
+        <div class="muted">Measuring caches and leftovers across your PC.</div>
+      </div>
+
+      <div id="clean-results" class="hidden">
+        <div id="clean-groups"></div>
+        <div class="card">
+          <div class="card-title">Extras</div>
+          <div id="clean-extras"></div>
+        </div>
+        <div class="spacer"></div>
+        <div class="bottom-bar">
+          <div>
+            <div class="muted small">Selected</div>
+            <div class="sel-total" id="sel-total">0 GB</div>
+          </div>
+          <div class="bar-actions">
+            <button class="btn ghost" id="clean-rescan">Scan again</button>
+            <button class="btn primary" id="clean-go">Clean</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="clean-running" class="card hidden">
+        <div class="cta-title">Cleaning...</div>
+        <div class="progress"><div class="progress-fill" id="clean-bar"></div></div>
+        <div class="muted" id="clean-now">Starting</div>
+        <div class="log" id="clean-log"></div>
+      </div>
+
+      <div id="clean-done" class="card empty hidden">
+        <div class="freed" id="done-freed">+0 GB</div>
+        <div class="muted" id="done-detail"></div>
+        <div class="log" id="done-log"></div>
+        <div class="row-gap">
+          <button class="btn ghost" id="done-again">Scan again</button>
+          <button class="btn primary" data-goto="overview">Back to overview</button>
+        </div>
+        <div class="tip" id="done-tip"></div>
+      </div>
+    </section>
+
+    <!-- DRIVES -->
+    <section class="page" id="page-drives">
+      <header class="page-head">
+        <h1>Drives</h1>
+        <p class="muted">Health, temperature and wear for every drive, straight from the drive itself.</p>
+      </header>
+      <div id="drives-list" class="drives-grid"><div class="card muted">Reading drives...</div></div>
+    </section>
+
+    <!-- SPECS -->
+    <section class="page" id="page-specs">
+      <header class="page-head row-between">
+        <div>
+          <h1>Specs</h1>
+          <p class="muted">Everything inside this PC, in one place.</p>
+        </div>
+        <button class="btn ghost" id="specs-copy">Copy specs</button>
+      </header>
+      <div id="specs-body" class="specs-grid"><div class="card muted">Reading hardware...</div></div>
+    </section>
+  </main>
+
+  <div class="modal hidden" id="modal">
+    <div class="modal-box">
+      <div class="cta-title" id="modal-title"></div>
+      <div class="muted" id="modal-body"></div>
+      <div class="row-gap end">
+        <button class="btn ghost" id="modal-no">Cancel</button>
+        <button class="btn primary" id="modal-yes">Yes</button>
+      </div>
+    </div>
+  </div>
+  <div class="toast hidden" id="toast"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
