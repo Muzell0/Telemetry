@@ -20,14 +20,14 @@
       <button class="nav" data-page="clean"><span class="dot"></span>Clean</button>
       <button class="nav" data-page="drives"><span class="dot"></span>Drives</button>
       <button class="nav" data-page="specs"><span class="dot"></span>Specs</button>
+      <button class="nav" data-page="space"><span class="dot"></span>Space map</button>
+      <button class="nav" data-page="uninstall"><span class="dot"></span>Uninstall</button>
       <div class="nav-label">Coming soon</div>
-      <button class="nav soon" disabled>Space map</button>
-      <button class="nav soon" disabled>Uninstall</button>
       <button class="nav soon" disabled>Startup apps</button>
       <button class="nav soon" disabled>App updates</button>
       <button class="nav soon" disabled>Speed test</button>
     </nav>
-    <div class="sidebar-foot">v0.1.0</div>
+    <div class="sidebar-foot">v0.2.0</div>
   </aside>
 
   <main>
@@ -137,6 +137,83 @@
         <button class="btn ghost" id="specs-copy">Copy specs</button>
       </header>
       <div id="specs-body" class="specs-grid"><div class="card muted">Reading hardware...</div></div>
+    </section>
+
+    <!-- SPACE MAP -->
+    <section class="page" id="page-space">
+      <header class="page-head row-between">
+        <div>
+          <h1>Space map</h1>
+          <p class="muted">See what fills your drive. Bigger box, bigger folder. Click a box to go inside.</p>
+        </div>
+        <button class="btn ghost hidden" id="sp-new">Scan another drive</button>
+      </header>
+
+      <div id="sp-start" class="card">
+        <div class="card-title">Pick a drive</div>
+        <div id="sp-drives" class="drive-pick"><div class="muted">Finding drives...</div></div>
+        <div class="muted small sp-hint">Scanning only reads file sizes. Nothing gets changed or deleted.</div>
+      </div>
+
+      <div id="sp-scanning" class="card empty hidden">
+        <div class="spinner"></div>
+        <div class="cta-title" id="sp-scan-title">Scanning...</div>
+        <div class="sp-count" id="sp-count">0 files</div>
+        <div class="item-path sp-current" id="sp-current"></div>
+        <button class="btn ghost" id="sp-stop">Stop</button>
+      </div>
+
+      <div id="sp-results" class="hidden">
+        <div class="sp-bar">
+          <div class="crumbs" id="sp-crumbs"></div>
+          <div class="muted small" id="sp-summary"></div>
+        </div>
+        <div class="note hidden" id="sp-partial">The scan was stopped early, so these sizes only cover what it reached.</div>
+        <div class="card sp-mapcard">
+          <div id="sp-map" class="treemap"></div>
+          <div class="muted small sp-legend">
+            <span><i class="sw dir"></i>Folder</span><span><i class="sw file"></i>File</span><span><i class="sw rest"></i>Smaller files</span>
+            <span class="sp-tip">Some Windows files are shared between folders, so the Windows folder can look a little bigger than it really is.</span>
+          </div>
+        </div>
+        <div class="grid-2 sp-lists">
+          <div class="card">
+            <div class="card-title">In this folder</div>
+            <div id="sp-list" class="rows"></div>
+          </div>
+          <div class="card">
+            <div class="card-title">Biggest files</div>
+            <div id="sp-big" class="rows"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- UNINSTALL -->
+    <section class="page" id="page-uninstall">
+      <header class="page-head row-between">
+        <div>
+          <h1>Uninstall</h1>
+          <p class="muted">Remove programs with their own uninstaller, then clear the folder they leave behind.</p>
+        </div>
+        <button class="btn ghost" id="un-refresh">Refresh</button>
+      </header>
+      <div class="card un-tools">
+        <input class="input" id="un-search" type="search" placeholder="Search programs" spellcheck="false" />
+        <label class="muted small un-sort">Sort by
+          <select class="input" id="un-sort">
+            <option value="name">Name</option>
+            <option value="size">Size</option>
+            <option value="date">Install date</option>
+            <option value="publisher">Publisher</option>
+          </select>
+        </label>
+        <div class="muted small" id="un-count"></div>
+      </div>
+      <div class="card un-card">
+        <div class="un-head"><span>Program</span><span>Installed</span><span>Size</span><span></span></div>
+        <div id="un-list"><div class="muted un-empty">Reading installed programs...</div></div>
+      </div>
     </section>
   </main>
 

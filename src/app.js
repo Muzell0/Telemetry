@@ -28,11 +28,15 @@ function toast(msg) {
   toast._t = setTimeout(() => t.classList.add("hidden"), 2600);
 }
 
-function confirmBox(title, body, yes = "Yes") {
+// yes = null hides the main button (for "just so you know" boxes).
+function confirmBox(title, body, yes = "Yes", { no = "Cancel", wide = false } = {}) {
   return new Promise((resolve) => {
     $("#modal-title").textContent = title;
     $("#modal-body").innerHTML = body;
-    $("#modal-yes").textContent = yes;
+    $("#modal-yes").textContent = yes || "";
+    $("#modal-yes").classList.toggle("hidden", !yes);
+    $("#modal-no").textContent = no;
+    $(".modal-box").classList.toggle("wide", wide);
     $("#modal").classList.remove("hidden");
     const done = (v) => { $("#modal").classList.add("hidden"); resolve(v); };
     $("#modal-yes").onclick = () => done(true);
@@ -47,6 +51,9 @@ function go(page) {
   $$(".page").forEach((p) => p.classList.toggle("active", p.id === "page-" + page));
   if (page === "drives" && !loaded.drives) { loaded.drives = true; renderDrives(); }
   if (page === "specs" && !loaded.specs) { loaded.specs = true; renderSpecs(); }
+  if (page === "space" && !loaded.space) { loaded.space = true; renderSpaceStart(); }
+  if (page === "uninstall" && !loaded.uninstall) { loaded.uninstall = true; loadPrograms(); }
+  if (page === "space" && spaceView) drawMap();
 }
 $$(".nav[data-page]").forEach((n) => (n.onclick = () => go(n.dataset.page)));
 document.addEventListener("click", (e) => {
@@ -340,11 +347,347 @@ $("#specs-copy").onclick = async () => {
   try { await navigator.clipboard.writeText(specsText); toast("Specs copied"); } catch { toast("Could not copy"); }
 };
 
+/* ---------- space map ---------- */
+let spaceRoot = "";   // like "C:\"
+let spaceView = null; // the folder on screen
+let spaceSummary = null;
+const num = (n) => Number(n || 0).toLocaleString("en-US");
+
+function spaceShow(id) {
+  ["#sp-start", "#sp-scanning", "#sp-results"].forEach((s) => $(s).classList.toggle("hidden", s !== id));
+  $("#sp-new").classList.toggle("hidden", id !== "#sp-results");
+}
+
+async function renderSpaceStart() {
+  spaceShow("#sp-start");
+  const ov = await call("overview");
+  $("#sp-drives").innerHTML = (ov.drives || []).map((d) => {
+    const used = d.total - d.free;
+    const pct = d.total ? (used / d.total) * 100 : 0;
+    const cls = pct > 92 ? "bad" : pct > 80 ? "warn" : "";
+    return `<button class="drive-btn" data-drive="${esc(d.letter)}">
+      <div class="top"><span class="letter">${esc(d.letter)}</span><span class="muted small">${fmt(used)} used of ${fmt(d.total)}</span></div>
+      <div class="meter ${cls}"><div style="width:${pct.toFixed(1)}%"></div></div></button>`;
+  }).join("") || '<div class="muted">No drives found</div>';
+  $$("[data-drive]").forEach((b) => (b.onclick = () => scanSpace(b.dataset.drive)));
+}
+$("#sp-new").onclick = renderSpaceStart;
+
+function spaceProgress(p) {
+  $("#sp-count").textContent = `${num(p.files)} files · ${fmt(p.bytes)}`;
+  $("#sp-current").textContent = p.current || "";
+}
+
+async function scanSpace(drive) {
+  spaceShow("#sp-scanning");
+  $("#sp-scan-title").textContent = `Scanning ${drive}`;
+  $("#sp-count").textContent = "Starting";
+  $("#sp-current").textContent = "";
+  $("#sp-stop").disabled = false;
+  let unlisten = null;
+  if (!DEMO) unlisten = await T.event.listen("space-progress", (e) => spaceProgress(e.payload));
+  try {
+    spaceSummary = await call("space_scan", { drive });
+    spaceRoot = spaceSummary.root;
+    $("#sp-partial").classList.toggle("hidden", !spaceSummary.cancelled);
+    await openFolder("");
+    spaceShow("#sp-results");
+  } catch (e) {
+    toast("Scan failed: " + e);
+    renderSpaceStart();
+  } finally {
+    if (unlisten) unlisten();
+  }
+}
+$("#sp-stop").onclick = () => {
+  $("#sp-stop").disabled = true;
+  $("#sp-count").textContent = "Stopping...";
+  call("space_cancel");
+};
+
+async function openFolder(path) {
+  try {
+    spaceView = await call("space_folder", { path });
+  } catch (e) {
+    toast(String(e));
+    return;
+  }
+  const s = spaceSummary;
+  const skipped = s.skipped ? ` · skipped ${num(s.skipped)} it could not open` : "";
+  $("#sp-summary").textContent = `${fmt(spaceView.size)} in ${num(spaceView.files)} files · whole drive scanned in ${Math.max(1, Math.round(s.seconds))} s${skipped}`;
+  renderCrumbs();
+  drawMap();
+  renderFolderList();
+  $("#sp-big").innerHTML = '<div class="muted small">Finding the biggest files...</div>';
+  const big = await call("space_biggest", { path: spaceView.path, count: 30 });
+  $("#sp-big").innerHTML = (big || []).map((f) => `
+    <div class="frow">
+      <div class="fname"><div class="fn" title="${esc(f.path)}">${esc(f.name)}</div><div class="item-path" title="${esc(f.path)}">${esc(f.path)}</div></div>
+      <div class="fsize">${fmt(f.size)}</div>
+      <button class="btn ghost small" data-reveal="${esc(f.path)}">Open in Explorer</button>
+    </div>`).join("") || '<div class="muted small">No files here.</div>';
+}
+
+function renderCrumbs() {
+  const path = spaceView.path;
+  const rest = path.slice(spaceRoot.length).split("\\").filter(Boolean);
+  const crumbs = [[spaceRoot.replace(/\\$/, ""), spaceRoot]];
+  let acc = spaceRoot;
+  for (const part of rest) {
+    acc = acc.endsWith("\\") ? acc + part : acc + "\\" + part;
+    crumbs.push([part, acc]);
+  }
+  const up = crumbs.length > 1 ? `<button class="btn ghost small" data-open="${esc(crumbs[crumbs.length - 2][1])}">Up</button>` : "";
+  $("#sp-crumbs").innerHTML = up + crumbs.map(([name, p], i) =>
+    i === crumbs.length - 1 ? `<span class="crumb now">${esc(name)}</span>` : `<button class="crumb" data-open="${esc(p)}">${esc(name)}</button><span class="sep">›</span>`
+  ).join("");
+}
+
+function renderFolderList() {
+  const total = spaceView.size || 1;
+  $("#sp-list").innerHTML = spaceView.items.slice(0, 100).map((it) => {
+    const pct = (it.size / total) * 100;
+    const name = it.kind === "dir" ? `<button class="linkish" data-open="${esc(it.path)}">${esc(it.name)}</button>` : esc(it.name);
+    const icon = it.kind === "dir" ? '<i class="sw dir"></i>' : it.kind === "rest" ? '<i class="sw rest"></i>' : '<i class="sw file"></i>';
+    const btn = it.kind === "rest" ? "" : `<button class="btn ghost small" data-reveal="${esc(it.path)}">Open in Explorer</button>`;
+    return `<div class="frow">
+      ${icon}
+      <div class="fname"><div class="fn" title="${esc(it.path)}">${name}</div><div class="fbar"><div style="width:${pct.toFixed(1)}%"></div></div></div>
+      <div class="fsize">${fmt(it.size)}<div class="muted small">${pct >= 0.1 ? pct.toFixed(1) + "%" : "<0.1%"}</div></div>
+      ${btn}
+    </div>`;
+  }).join("") || '<div class="muted small">This folder is empty.</div>';
+}
+
+// Squarified treemap: lays out items (biggest first) so boxes stay close to square.
+function squarify(items, x, y, w, h) {
+  const total = items.reduce((a, v) => a + v.size, 0);
+  const out = [];
+  if (!total || w < 1 || h < 1) return out;
+  const scale = (w * h) / total;
+  const list = items.filter((v) => v.size > 0).map((v) => ({ v, a: v.size * scale }));
+  const rect = { x, y, w, h };
+  const worst = (row, side) => {
+    const s = row.reduce((a, r) => a + r.a, 0);
+    let mx = 0, mn = Infinity;
+    for (const r of row) { mx = Math.max(mx, r.a); mn = Math.min(mn, r.a); }
+    return Math.max((side * side * mx) / (s * s), (s * s) / (side * side * mn));
+  };
+  const lay = (row) => {
+    const s = row.reduce((a, r) => a + r.a, 0);
+    if (rect.w >= rect.h) {
+      const cw = s / rect.h;
+      let yy = rect.y;
+      for (const r of row) { const hh = r.a / cw; out.push({ v: r.v, x: rect.x, y: yy, w: cw, h: hh }); yy += hh; }
+      rect.x += cw; rect.w -= cw;
+    } else {
+      const rh = s / rect.w;
+      let xx = rect.x;
+      for (const r of row) { const ww = r.a / rh; out.push({ v: r.v, x: xx, y: rect.y, w: ww, h: rh }); xx += ww; }
+      rect.y += rh; rect.h -= rh;
+    }
+  };
+  let row = [];
+  for (let i = 0; i < list.length;) {
+    const side = Math.min(rect.w, rect.h);
+    if (!row.length || worst([...row, list[i]], side) <= worst(row, side)) { row.push(list[i]); i++; }
+    else { lay(row); row = []; }
+  }
+  if (row.length) lay(row);
+  return out;
+}
+
+const HUES = [190, 265, 215, 290, 170, 240, 310, 200];
+function tileColor(v, i, inner) {
+  if (v.kind === "file") return inner ? "rgba(120,136,170,0.35)" : "rgba(110,124,158,0.55)";
+  if (v.kind === "rest") return "rgba(70,78,100,0.6)";
+  const hue = HUES[i % HUES.length];
+  return inner ? `hsla(${hue}, 70%, 58%, 0.35)` : `hsla(${hue}, 72%, 46%, 0.55)`;
+}
+
+function drawMap() {
+  const box = $("#sp-map");
+  if (!spaceView || !box.offsetWidth) return;
+  const W = box.clientWidth, H = box.clientHeight;
+  // Keep the map readable: the 80 biggest items, the rest grouped into one box.
+  let items = spaceView.items.filter((i) => i.size > 0);
+  if (items.length > 80) {
+    const rest = items.slice(80);
+    items = items.slice(0, 80);
+    items.push({ name: `${rest.length} more items`, size: rest.reduce((a, i) => a + i.size, 0), kind: "rest", path: spaceView.path, kids: [] });
+  }
+  const html = [];
+  squarify(items, 0, 0, W, H).forEach((t, i) => {
+    const v = t.v;
+    const big = t.w > 70 && t.h > 34;
+    const label = big ? `<div class="tl">${esc(v.name)}</div><div class="ts">${fmt(v.size)}</div>` : "";
+    const open = v.kind === "dir" ? ` data-open="${esc(v.path)}"` : "";
+    html.push(`<div class="tile ${v.kind}"${open} title="${esc(v.path === spaceView.path ? v.name : v.path)}\n${fmt(v.size)}" style="left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;background:${tileColor(v, i)}">${label}</div>`);
+    // Draw one level deeper inside big folders, like WizTree.
+    if (v.kind === "dir" && v.kids?.length && t.w > 90 && t.h > 70) {
+      const pad = 4, head = 34;
+      squarify(v.kids.filter((k) => k.size > 0), t.x + pad, t.y + head, t.w - pad * 2, t.h - head - pad).forEach((k, j) => {
+        const kv = k.v;
+        const kopen = kv.kind === "dir" ? ` data-open="${esc(kv.path)}"` : ` data-open="${esc(v.path)}"`;
+        const klabel = k.w > 64 && k.h > 20 ? `<div class="tl">${esc(kv.name)}</div>` : "";
+        html.push(`<div class="tile inner ${kv.kind}"${kopen} title="${esc(kv.path)}\n${fmt(kv.size)}" style="left:${k.x}px;top:${k.y}px;width:${k.w}px;height:${k.h}px;background:${tileColor(kv, i + j + 1, true)}">${klabel}</div>`);
+      });
+    }
+  });
+  box.innerHTML = html.join("");
+}
+let resizeT;
+window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(drawMap, 120); });
+
+document.addEventListener("click", async (e) => {
+  const o = e.target.closest("[data-open]");
+  if (o && $("#page-space").contains(o)) { openFolder(o.dataset.open); return; }
+  const r = e.target.closest("[data-reveal]");
+  if (r) {
+    try { await call("reveal", { path: r.dataset.reveal }); }
+    catch (err) { toast(String(err)); }
+  }
+});
+
+/* ---------- uninstall ---------- */
+let programs = [];
+const sizes = {};      // id -> measured bytes
+const removed = {};    // id -> "gone" | "swept" | "listed" (still shows as installed)
+
+async function loadPrograms() {
+  $("#un-list").innerHTML = '<div class="muted un-empty">Reading installed programs...</div>';
+  programs = (await call("programs")) || [];
+  renderPrograms();
+  if (DEMO) { demoSizes(); return; }
+  const unlisten = await T.event.listen("program-size", (e) => onSize(e.payload));
+  call("program_sizes").finally(unlisten);
+}
+$("#un-refresh").onclick = () => { Object.keys(removed).forEach((k) => delete removed[k]); loadPrograms(); };
+$("#un-search").oninput = () => renderPrograms();
+$("#un-sort").onchange = () => renderPrograms();
+
+function onSize({ id, size }) {
+  sizes[id] = size;
+  clearTimeout(onSize._t);
+  onSize._t = setTimeout(renderPrograms, 150);
+}
+const sizeOf = (p) => sizes[p.id] ?? p.estimated ?? 0;
+
+function renderPrograms() {
+  const q = $("#un-search").value.trim().toLowerCase();
+  const by = $("#un-sort").value;
+  let list = programs.filter((p) => !q || `${p.name} ${p.publisher}`.toLowerCase().includes(q));
+  const cmp = {
+    name: (a, b) => a.name.localeCompare(b.name),
+    size: (a, b) => sizeOf(b) - sizeOf(a),
+    date: (a, b) => (b.installed || "").localeCompare(a.installed || ""),
+    publisher: (a, b) => (a.publisher || "~").localeCompare(b.publisher || "~") || a.name.localeCompare(b.name),
+  }[by];
+  list.sort(cmp);
+  const total = programs.reduce((a, p) => a + sizeOf(p), 0);
+  $("#un-count").textContent = `${programs.length} programs · ${fmt(total)}`;
+  $("#un-list").innerHTML = list.map((p) => {
+    const measured = sizes[p.id] != null;
+    const size = sizeOf(p);
+    const sizeText = size ? fmt(size) : "Unknown";
+    const sizeTitle = measured ? "Measured on disk" : "Size the program reported. It may be off.";
+    const state = removed[p.id];
+    let actions;
+    if (state === "gone") actions = `<span class="badge good">Uninstalled</span><button class="btn ghost small" data-left="${esc(p.id)}">Check leftovers</button>`;
+    else if (state === "swept") actions = '<span class="badge good">Removed</span>';
+    else if (state === "listed") actions = `<button class="btn ghost small" data-recheck="${esc(p.id)}">Check again</button>`;
+    else actions = `${p.location ? `<button class="btn ghost small" data-reveal="${esc(p.location)}">Open in Explorer</button>` : ""}<button class="btn ghost small danger" data-uninstall="${esc(p.id)}">Uninstall</button>`;
+    return `<div class="prog-row ${state ? "done" : ""}">
+      <div class="pname"><div class="pn" title="${esc(p.name)}">${esc(p.name)}</div><div class="muted small" title="${esc(p.location)}">${esc([p.publisher, p.version && "v" + p.version, p.scope].filter(Boolean).join(" · "))}</div></div>
+      <div class="muted">${esc(p.installed || "")}</div>
+      <div class="${measured ? "" : "muted"}" title="${esc(sizeTitle)}">${sizeText}</div>
+      <div class="pact">${actions}</div>
+    </div>`;
+  }).join("") || `<div class="muted un-empty">${programs.length ? "No programs match your search." : "No programs found."}</div>`;
+}
+
+document.addEventListener("click", (e) => {
+  const u = e.target.closest("[data-uninstall]");
+  if (u) return startUninstall(u.dataset.uninstall, u);
+  const l = e.target.closest("[data-left]");
+  if (l) return showLeftovers(l.dataset.left);
+  const c = e.target.closest("[data-recheck]");
+  if (c) return recheck(c.dataset.recheck);
+});
+
+const progById = (id) => programs.find((p) => p.id === id);
+
+async function startUninstall(id, btn) {
+  const p = progById(id);
+  if (!p) return;
+  const how = p.quiet ? "It runs quietly, so you may not see a window." : "Its window will open. Follow its steps to finish.";
+  const ok = await confirmBox(`Uninstall ${p.name}?`, `Telemetry runs ${esc(p.name)}'s own uninstaller. ${how}<br><br>When it's done you can check for a leftover folder. Nothing else gets deleted.`, "Uninstall");
+  if (!ok) return;
+  btn.disabled = true;
+  btn.textContent = "Uninstalling...";
+  let res;
+  try {
+    res = await call("uninstall", { id });
+  } catch (e) {
+    toast(String(e));
+    renderPrograms();
+    return;
+  }
+  afterUninstall(p, res);
+}
+
+function afterUninstall(p, res) {
+  if (!res.gone) {
+    removed[p.id] = "listed";
+    renderPrograms();
+    confirmBox("Still installed", `The uninstaller closed, but ${esc(p.name)} still shows as installed. If its window is still open, finish it there, then press Check again.`, null, { no: "OK" });
+    return;
+  }
+  removed[p.id] = "gone";
+  renderPrograms();
+  if (res.has_folder) showLeftovers(p.id);
+  else toast(`${p.name} is uninstalled. No leftover folder found.`);
+}
+
+async function recheck(id) {
+  const p = progById(id);
+  const res = await call("uninstall_check", { id });
+  if (res.gone) afterUninstall(p, res);
+  else toast(`${p.name} still shows as installed.`);
+}
+
+async function showLeftovers(id) {
+  const p = progById(id);
+  let lo;
+  try {
+    lo = await call("leftovers", { id });
+  } catch (e) {
+    confirmBox("No leftovers", esc(String(e)), null, { no: "OK" });
+    return;
+  }
+  const more = lo.total > lo.paths.length ? `<div class="muted small">and ${num(lo.total - lo.paths.length)} more inside this folder</div>` : "";
+  const list = `<div class="pathlist"><div class="pl-root">${esc(lo.folder)}</div>${lo.paths.map((x) => `<div>${esc(x)}</div>`).join("")}</div>${more}`;
+  if (lo.blocked) {
+    confirmBox("Leftovers stay", `${esc(p.name)} left <b>${fmt(lo.size)}</b> in its folder, but Telemetry won't delete it. ${esc(lo.blocked)}${list}`, null, { no: "OK", wide: true });
+    return;
+  }
+  const body = `${esc(p.name)} left <b>${fmt(lo.size)}</b> in its install folder. This deletes the folder and everything listed below (${num(lo.total)} items). Nothing outside it is touched.${list}`;
+  if (!(await confirmBox("Delete leftovers?", body, "Delete leftovers", { no: "Keep them", wide: true }))) return;
+  try {
+    const r = await call("sweep", { id });
+    removed[id] = "swept";
+    renderPrograms();
+    toast(r.some_left ? `Freed ${fmt(r.freed)}. Some files were in use and stayed. Restart and try again.` : `Freed ${fmt(r.freed)} of leftovers.`);
+  } catch (e) {
+    toast(String(e));
+  }
+}
+
 /* ---------- start ---------- */
 renderOverview();
 
 /* ---------- demo data for browser preview ---------- */
-function demo(cmd) {
+function demo(cmd, args = {}) {
   const GB = 1024 ** 3, MB = 1024 ** 2;
   const wait = (v, ms = 400) => new Promise((r) => setTimeout(() => r(v), ms));
   if (cmd === "overview") return wait({ drives: [{ letter: "C:", free: 58 * GB, total: 952 * GB }, { letter: "D:", free: 1200 * GB, total: 1863 * GB }] }, 100);
@@ -379,5 +722,83 @@ function demo(cmd) {
   }, 1400);
   if (cmd === "clean") return wait({ free_before: 58 * GB, free_after: 145 * GB, freed_items: 82 * GB, log: [["NVIDIA DirectX shader cache", 71.6 * GB], ["uv cache", 7.25 * GB], ["pip cache", 2.94 * GB]] }, 1500);
   if (cmd === "trim") return wait("ok");
+  if (cmd === "space_scan") {
+    // Fake a scan with progress so the scanning screen can be previewed.
+    let f = 0;
+    const tick = setInterval(() => { f += 48213; spaceProgress({ files: f, bytes: f * 410000, current: "C:\\Windows\\WinSxS\\amd64_microsoft-windows-" + f }); }, 150);
+    return wait({ root: "C:\\", size: demoTree().size, files: 1203442, folders: 241877, skipped: 37, seconds: 41.6, free: 58 * GB, total: 952 * GB, cancelled: false }, 1800).finally(() => clearInterval(tick));
+  }
+  if (cmd === "space_cancel") return wait(null, 10);
+  if (cmd === "space_folder") return wait(demoFolder(args.path), 120);
+  if (cmd === "space_biggest") return wait(demoBiggest(args.path, args.count), 150);
+  if (cmd === "reveal") { toast("Would open " + args.path + " in Explorer"); return wait(null, 10); }
+  if (cmd === "programs") return wait(DEMO_PROGRAMS.map((p) => ({ ...p })), 500);
+  if (cmd === "uninstall") return wait({ code: 0, gone: args.id !== "HKLM|Zoom", has_folder: true }, 1500);
+  if (cmd === "uninstall_check") return wait({ code: 0, gone: true, has_folder: true }, 400);
+  if (cmd === "leftovers") {
+    const p = DEMO_PROGRAMS.find((x) => x.id === args.id);
+    const folder = p.location || "C:\\Program Files\\" + p.name;
+    const paths = ["config", "config\\settings.json", "logs", "logs\\app.log", "logs\\update.log", "cache", "cache\\data_0", "cache\\data_1", "plugins\\old_plugin.dll"].map((x) => folder + "\\" + x);
+    return wait({ name: p.name, folder, size: 240 * MB, paths, total: paths.length, blocked: p.id === "HKLM|Vendor" ? "Another installed program uses this folder." : null }, 500);
+  }
+  if (cmd === "sweep") return wait({ freed: 240 * MB, some_left: false }, 700);
   return wait(null);
+}
+
+/* demo data for the Space map and Uninstall pages */
+const DGB = 1024 ** 3, DMB = 1024 ** 2;
+let demoTreeCache;
+function demoTree() {
+  if (demoTreeCache) return demoTreeCache;
+  // folders are objects, files are numbers (bytes)
+  const raw = {
+    "Windows": { "WinSxS": { "Backup": 0.4 * DGB, "Manifests": 1.1 * DGB, "Temp": 0.3 * DGB, "amd64 components": 9.6 * DGB }, "System32": { "DriverStore": 4.2 * DGB, "drivers": 0.2 * DGB, "config": 0.3 * DGB, "Other files": 2.4 * DGB }, "Installer": 4.8 * DGB, "SoftwareDistribution": { "Download": 2.9 * DGB }, "SysWOW64": 1.4 * DGB, "Fonts": 0.6 * DGB },
+    "Program Files": { "NVIDIA Corporation": 2.1 * DGB, "Microsoft Office": 3.4 * DGB, "Adobe": { "Adobe Premiere Pro 2026": 9.2 * DGB, "Adobe Photoshop 2026": 4.1 * DGB }, "Google": { "Chrome": 0.7 * DGB }, "Roblox": 1.2 * DGB, "Docker": 2.6 * DGB },
+    "Program Files (x86)": { "Steam": { "steamapps": { "common": { "Call of Duty": 182 * DGB, "Overwatch": 47 * DGB, "Counter-Strike 2": 36 * DGB, "Rust": 31 * DGB, "Baldurs Gate 3": 128 * DGB } }, "appcache": 1.6 * DGB }, "Battle.net": 0.8 * DGB },
+    "Users": { "you": { "AppData": { "Local": { "NVIDIA": { "DXCache": 71.6 * DGB }, "Roblox": 2.2 * DGB, "Discord": 0.9 * DGB, "Temp": 0.5 * DGB, "uv": 7.25 * DGB }, "Roaming": { "Spotify": 3.1 * DGB, "Code": 1.4 * DGB } }, "Downloads": { "windows-iso.iso": 6.2 * DGB, "setup_old_game.exe": 3.4 * DGB, "photos-backup.zip": 11.8 * DGB }, "Videos": { "Captures": { "clip-2026-11-02.mp4": 4.4 * DGB, "clip-2026-12-01.mp4": 3.9 * DGB } }, "Documents": 2.3 * DGB, "Pictures": 8.7 * DGB } },
+    "ProgramData": { "Microsoft": 2.4 * DGB, "Package Cache": 3.3 * DGB, "NVIDIA": 1.1 * DGB },
+    "pagefile.sys": 16 * DGB, "hiberfil.sys": 12.8 * DGB, "swapfile.sys": 0.25 * DGB, "DumpStack.log": 8 * 1024,
+  };
+  const build = (name, v, path) => {
+    if (typeof v === "number") return { name, path, size: v, kind: "file", files: 1 };
+    const kids = Object.entries(v).map(([n, x]) => build(n, x, path.endsWith("\\") ? path + n : path + "\\" + n));
+    return { name, path, kind: "dir", kids, size: kids.reduce((a, k) => a + k.size, 0), files: kids.reduce((a, k) => a + (k.kind === "file" ? 1 : k.files), 0) + 420 * kids.length };
+  };
+  return (demoTreeCache = build("C:\\", raw, "C:\\"));
+}
+function demoFind(path) {
+  let node = demoTree();
+  if (!path || path === "C:\\") return node;
+  for (const part of path.slice(3).split("\\").filter(Boolean)) node = node.kids.find((k) => k.name === part) || node;
+  return node;
+}
+function demoFolder(path) {
+  const n = demoFind(path);
+  const shallow = (k, deep) => ({ ...k, kids: k.kind === "dir" && deep ? k.kids.map((c) => shallow(c, false)).sort((a, b) => b.size - a.size).slice(0, 12) : [] });
+  const items = n.kids.map((k) => shallow(k, true)).sort((a, b) => b.size - a.size);
+  return { path: n.path, size: n.size, files: n.files, items };
+}
+function demoBiggest(path, count = 30) {
+  const out = [];
+  const walk = (n) => (n.kind === "file" ? out.push({ name: n.name, path: n.path, size: n.size }) : n.kids.forEach(walk));
+  walk(demoFind(path));
+  return out.sort((a, b) => b.size - a.size).slice(0, count);
+}
+const DEMO_PROGRAMS = [
+  { id: "HKLM|Steam", name: "Steam", publisher: "Valve Corporation", version: "2.10.91.91", installed: "2025-03-14", location: "C:\\Program Files (x86)\\Steam", estimated: 0, scope: "All users (32-bit)", quiet: false },
+  { id: "HKCU|Discord", name: "Discord", publisher: "Discord Inc.", version: "1.0.9170", installed: "2026-11-30", location: "C:\\Users\\you\\AppData\\Local\\Discord", estimated: 85 * DMB, scope: "Just you", quiet: false },
+  { id: "HKLM|Premiere", name: "Adobe Premiere Pro 2026", publisher: "Adobe Inc.", version: "26.1", installed: "2026-10-02", location: "C:\\Program Files\\Adobe\\Adobe Premiere Pro 2026", estimated: 8.8 * DGB, scope: "All users", quiet: false },
+  { id: "HKLM|Chrome", name: "Google Chrome", publisher: "Google LLC", version: "143.0.7499.40", installed: "2026-12-10", location: "C:\\Program Files\\Google\\Chrome\\Application", estimated: 640 * DMB, scope: "All users", quiet: false },
+  { id: "HKLM|Office", name: "Microsoft 365 Apps for business", publisher: "Microsoft Corporation", version: "16.0.19328", installed: "2026-06-01", location: "C:\\Program Files\\Microsoft Office", estimated: 3.1 * DGB, scope: "All users", quiet: false },
+  { id: "HKLM|NVIDIA", name: "NVIDIA Graphics Driver 581.42", publisher: "NVIDIA Corporation", version: "581.42", installed: "2026-11-21", location: "", estimated: 1.2 * DGB, scope: "All users", quiet: false },
+  { id: "HKLM|Zoom", name: "Zoom Workplace (64-bit)", publisher: "Zoom Communications, Inc.", version: "6.6.2", installed: "2025-09-08", location: "C:\\Program Files\\Zoom", estimated: 310 * DMB, scope: "All users", quiet: false },
+  { id: "HKLM|Python", name: "Python 3.13.9 (64-bit)", publisher: "Python Software Foundation", version: "3.13.9150.0", installed: "2026-09-19", location: "", estimated: 112 * DMB, scope: "All users", quiet: false },
+  { id: "HKLM|VLC", name: "VLC media player", publisher: "VideoLAN", version: "3.0.21", installed: "2025-01-04", location: "C:\\Program Files\\VideoLAN\\VLC", estimated: 172 * DMB, scope: "All users", quiet: true },
+  { id: "HKLM|7zip", name: "7-Zip 25.01 (x64)", publisher: "Igor Pavlov", version: "25.01", installed: "2025-08-03", location: "C:\\Program Files\\7-Zip", estimated: 6 * DMB, scope: "All users", quiet: false },
+  { id: "HKLM|Vendor", name: "Old Game Launcher", publisher: "Some Games Ltd", version: "4.2", installed: "2024-05-12", location: "C:\\Program Files\\Some Games", estimated: 0, scope: "All users (32-bit)", quiet: false },
+  { id: "HKCU|VSCode", name: "Microsoft Visual Studio Code (User)", publisher: "Microsoft Corporation", version: "1.107.0", installed: "2026-12-03", location: "C:\\Users\\you\\AppData\\Local\\Programs\\Microsoft VS Code", estimated: 410 * DMB, scope: "Just you", quiet: false },
+];
+function demoSizes() {
+  const measured = { "HKLM|Steam": 427 * DGB, "HKCU|Discord": 512 * DMB, "HKLM|Premiere": 9.2 * DGB, "HKLM|Chrome": 702 * DMB, "HKLM|Office": 3.4 * DGB, "HKLM|Zoom": 298 * DMB, "HKLM|VLC": 168 * DMB, "HKLM|7zip": 6.1 * DMB, "HKLM|Vendor": 2.3 * DGB, "HKCU|VSCode": 455 * DMB };
+  Object.entries(measured).forEach(([id, size], i) => setTimeout(() => onSize({ id, size }), 300 + i * 120));
 }
