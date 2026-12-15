@@ -14,6 +14,10 @@ A PC health app for Windows: clean hidden junk, check drive health, and see ever
 
 It never touches games, programs, documents, downloads, photos, saves, or browser history and passwords.
 
+## What v0.2 adds
+- **Space map:** pick a drive and see what fills it, WizTree style. A box map of folders you can click into, the biggest items in each folder, the biggest files anywhere inside it, and an **Open in Explorer** button for each one. Scanning only reads sizes; nothing is changed.
+- **Uninstall:** every installed program (from Windows' own installed programs list) with publisher, install date and real size on disk, plus search and sort. **Uninstall** runs the program's own uninstaller after you confirm. Then Telemetry can check its install folder for leftovers, shows every path inside, and deletes that folder only if you say so. It never edits the registry and never removes shared or system folders.
+
 ## Getting the exe
 Every push to `main` builds `Telemetry.exe` on GitHub Actions and puts it on the **Latest build** release (Releases on the repo page). Pushing a tag like `v0.1.0` makes a versioned release too.
 
@@ -28,10 +32,13 @@ The exe asks for admin when it opens, because cleaning system caches and reading
 - `src/` the UI (plain HTML/CSS/JS, no build step)
 - `src-tauri/src/clean.rs` junk scan and cleaning
 - `src-tauri/src/sys.rs` drive space, drive health, specs, TRIM
+- `src-tauri/src/space.rs` Space map scan (walkdir) and folder/biggest-file queries
+- `src-tauri/src/uninstall.rs` installed programs list, running uninstallers, leftover sweep
 - `src-tauri/src/util.rs` PowerShell runner, safe delete, folder sizes
 - `.github/workflows/build.yml` Windows build
 
 ## Roadmap
-- v0.2 Space map (WizTree-style fast scan and treemap) and Uninstaller (BCU-style with leftover sweep)
+- v0.2 Space map (WizTree-style scan and treemap) and Uninstaller (BCU-style with leftover sweep). Done.
+- Later: read the NTFS Master File Table directly for a much faster Space map scan
 - v0.3 Startup apps and processes, app updates via winget, speed test, drive benchmark
 - v0.4 Sensors and a health score, NVIDIA shader cache cap, privacy toggles

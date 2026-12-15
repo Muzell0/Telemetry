@@ -1,6 +1,6 @@
 [package]
 name = "telemetry"
-version = "0.1.0"
+version = "0.2.0"
 description = "Telemetry: PC health, cleanup and drive monitoring"
 authors = ["Muzell0"]
 edition = "2021"
@@ -16,6 +16,7 @@ walkdir = "2"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+winreg = "0.55"
 
 [profile.release]
 codegen-units = 1

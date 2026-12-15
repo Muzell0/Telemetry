@@ -1,7 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod clean;
+mod space;
 mod sys;
+mod uninstall;
 mod util;
 
 fn main() {
@@ -12,7 +14,18 @@ fn main() {
             sys::drives,
             sys::trim,
             clean::scan,
-            clean::clean
+            clean::clean,
+            space::space_scan,
+            space::space_cancel,
+            space::space_folder,
+            space::space_biggest,
+            space::reveal,
+            uninstall::programs,
+            uninstall::program_sizes,
+            uninstall::uninstall,
+            uninstall::uninstall_check,
+            uninstall::leftovers,
+            uninstall::sweep
         ])
         .run(tauri::generate_context!())
         .expect("error while running Telemetry");
