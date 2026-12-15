@@ -55,6 +55,7 @@ function go(page) {
   if (page === "uninstall" && !loaded.uninstall) { loaded.uninstall = true; loadPrograms(); }
   if (page === "startup" && !loaded.startup) { loaded.startup = true; loadStartup(); }
   if (page === "procs") startProcs(); else stopProcs();
+  if (page === "updates" && !loaded.updates) { loaded.updates = true; checkUpdates(); }
   if (page === "space" && spaceView) drawMap();
 }
 $$(".nav[data-page]").forEach((n) => (n.onclick = () => go(n.dataset.page)));
@@ -787,6 +788,8 @@ function demo(cmd, args = {}) {
   if (cmd === "sweep") return wait({ freed: 240 * MB, some_left: false }, 700);
   if (cmd === "processes") return wait(demoProcs(), 200);
   if (cmd === "process_end") return wait(1, 300);
+  if (cmd === "updates_list") return wait(DEMO_UPDATES.map((x) => ({ ...x })), 1500);
+  if (cmd === "update_app") return wait(args.id === "Zoom.Zoom" ? { ok: false, message: "The app is open. Close it and try again." } : { ok: true, message: "Updated" }, 1200);
   if (cmd === "startup_list") return wait(DEMO_STARTUP.map((x) => ({ ...x })), 600);
   if (cmd === "startup_set") { const it = DEMO_STARTUP.find((x) => x.id === args.id); it.enabled = args.on; return wait(args.on, 250); }
   return wait(null);
@@ -942,6 +945,92 @@ function demoProcs() {
   ];
   return { apps, cpu: Math.round(j(46) * 10) / 10, mem_used: 21.4 * DGB, mem_total: 31.9 * DGB, count: 291 };
 }
+
+/* ---------- app updates ---------- */
+let updates = null;          // list from winget, or null before the first check
+const upState = {};          // id -> { busy, ok, msg }
+let upAllRunning = false;
+
+async function checkUpdates() {
+  $("#up-checking").classList.remove("hidden");
+  $("#up-results").classList.add("hidden");
+  $("#up-all").classList.add("hidden");
+  $("#up-check").disabled = true;
+  try {
+    updates = (await call("updates_list")) || [];
+    Object.keys(upState).forEach((k) => delete upState[k]);
+    renderUpdates();
+  } catch (e) {
+    updates = null;
+    $("#up-checking").classList.add("hidden");
+    $("#up-results").classList.remove("hidden");
+    $("#up-list").innerHTML = `<div class="muted un-empty">${esc(e)}</div>`;
+    $("#up-count").textContent = "";
+  } finally {
+    $("#up-check").disabled = false;
+  }
+}
+$("#up-check").onclick = checkUpdates;
+
+function renderUpdates() {
+  $("#up-checking").classList.add("hidden");
+  $("#up-results").classList.remove("hidden");
+  const left = updates.filter((u) => !upState[u.id]?.ok);
+  $("#up-count").textContent = updates.length ? `${left.length} ${left.length === 1 ? "update" : "updates"} ready` : "";
+  $("#up-all").classList.toggle("hidden", left.length < 2);
+  $("#up-all").disabled = upAllRunning;
+  $("#up-list").innerHTML = updates.map((u) => {
+    const st = upState[u.id] || {};
+    const short = u.id.endsWith("\u2026");
+    let act;
+    if (st.busy) act = '<span class="up-status muted">Updating...</span>';
+    else if (st.ok) act = `<span class="badge good">${esc(st.msg || "Updated")}</span>`;
+    else if (short) act = '<span class="up-status muted">Update this one from the app itself.</span>';
+    else act = `${st.msg ? `<span class="up-status warn">${esc(st.msg)}</span>` : ""}<button class="btn ghost small" data-upd="${esc(u.id)}" ${upAllRunning ? "disabled" : ""}>${st.msg ? "Try again" : "Update"}</button>`;
+    return `<div class="up-row">
+      <div class="pname"><div class="pn" title="${esc(u.name)}">${esc(u.name)}</div><div class="muted small">${esc(u.id)}</div></div>
+      <div><span class="muted">${esc(u.version)}</span> <span class="muted">to</span> <span class="ver-new">${esc(u.available)}</span></div>
+      <div class="pact">${act}</div>
+    </div>`;
+  }).join("") || '<div class="empty"><div class="cta-title">All up to date</div><div class="muted">winget found no updates for your apps.</div></div>';
+}
+
+async function updateOne(id) {
+  upState[id] = { busy: true };
+  renderUpdates();
+  try {
+    const r = await call("update_app", { id });
+    upState[id] = { ok: r.ok, msg: r.message };
+  } catch (e) {
+    upState[id] = { ok: false, msg: String(e) };
+  }
+  renderUpdates();
+  return upState[id].ok;
+}
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-upd]");
+  if (b) updateOne(b.dataset.upd);
+});
+
+$("#up-all").onclick = async () => {
+  const todo = updates.filter((u) => !upState[u.id]?.ok && !u.id.endsWith("\u2026"));
+  if (!(await confirmBox(`Update ${todo.length} apps?`, "Each app updates one after another. Close them first, and save anything open in them. This can take a while.", "Update all"))) return;
+  upAllRunning = true;
+  let good = 0;
+  for (const u of todo) if (await updateOne(u.id)) good++;
+  upAllRunning = false;
+  renderUpdates();
+  toast(`${good} of ${todo.length} apps updated`);
+};
+const DEMO_UPDATES = [
+  { name: "Discord", id: "Discord.Discord", version: "1.0.9170", available: "1.0.9175", source: "winget" },
+  { name: "Microsoft Visual Studio Code (User)", id: "Microsoft.VisualStudio.Code", version: "1.106.0", available: "1.107.0", source: "winget" },
+  { name: "7-Zip 24.09 (x64)", id: "7zip.7zip", version: "24.09", available: "25.01", source: "winget" },
+  { name: "Zoom Workplace", id: "Zoom.Zoom", version: "6.6.2", available: "6.7.0", source: "winget" },
+  { name: "Python 3.13", id: "Python.Python.3.13", version: "3.13.9", available: "3.13.11", source: "winget" },
+  { name: "Microsoft Visual Studio Community 2022", id: "Microsoft.VisualStudio.2022.Comm\u2026", version: "17.12.3", available: "17.14.5", source: "winget" },
+];
 
 /* ---------- start (last, so all demo data above is ready) ---------- */
 renderOverview();

@@ -6,6 +6,7 @@ mod space;
 mod startup;
 mod sys;
 mod uninstall;
+mod updates;
 mod util;
 
 fn main() {
@@ -31,7 +32,9 @@ fn main() {
             startup::startup_list,
             startup::startup_set,
             procs::processes,
-            procs::process_end
+            procs::process_end,
+            updates::updates_list,
+            updates::update_app
         ])
         .run(tauri::generate_context!())
         .expect("error while running Telemetry");

@@ -24,6 +24,7 @@
       <div class="nav-label">Speed up</div>
       <button class="nav" data-page="startup"><span class="dot"></span>Startup apps</button>
       <button class="nav" data-page="procs"><span class="dot"></span>Processes</button>
+      <button class="nav" data-page="updates"><span class="dot"></span>App updates</button>
       <div class="nav-label">Check</div>
       <button class="nav" data-page="drives"><span class="dot"></span>Drives</button>
       <button class="nav" data-page="specs"><span class="dot"></span>Specs</button>
@@ -256,6 +257,31 @@
       <div class="card un-card">
         <div class="pr-head"><span>App</span><span>CPU</span><span>Memory</span><span>Disk</span><span></span></div>
         <div id="pr-list"><div class="muted un-empty">Reading running apps...</div></div>
+      </div>
+    </section>
+    <!-- APP UPDATES -->
+    <section class="page" id="page-updates">
+      <header class="page-head row-between">
+        <div>
+          <h1>App updates</h1>
+          <p class="muted">Update your apps in one place, using winget (Windows' own app installer).</p>
+        </div>
+        <div class="bar-actions">
+          <button class="btn ghost" id="up-check">Check again</button>
+          <button class="btn primary hidden" id="up-all">Update all</button>
+        </div>
+      </header>
+      <div id="up-checking" class="card empty">
+        <div class="spinner"></div>
+        <div class="cta-title">Checking for updates...</div>
+        <div class="muted">Usually takes 10 to 30 seconds.</div>
+      </div>
+      <div id="up-results" class="hidden">
+        <div class="note st-note">Close an app before you update it. Updates install quietly, but a few apps still show their own window.</div>
+        <div class="card un-card">
+          <div class="up-head"><span>App</span><span>Version</span><span id="up-count"></span></div>
+          <div id="up-list"></div>
+        </div>
       </div>
     </section>
   </main>
