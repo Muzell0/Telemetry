@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod bench;
 mod clean;
 mod procs;
 mod space;
@@ -36,7 +37,8 @@ fn main() {
             procs::process_end,
             updates::updates_list,
             updates::update_app,
-            speedtest::speed_test
+            speedtest::speed_test,
+            bench::bench
         ])
         .run(tauri::generate_context!())
         .expect("error while running Telemetry");

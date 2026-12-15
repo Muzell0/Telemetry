@@ -296,7 +296,10 @@ async function renderDrives() {
       ["Firmware", esc(d.firmware) || "Unknown"],
       ["Connection", esc(d.bus) || "Unknown"],
     ];
-    const trim = ssd && (d.letters || []).length ? `<div class="row-gap end">${d.letters.map((l) => `<button class="btn ghost small" data-trim="${esc(l)}">TRIM ${esc(l)}</button>`).join("")}</div>` : "";
+    const letters = d.letters || [];
+    const trimBtns = ssd ? letters.map((l) => `<button class="btn ghost small" data-trim="${esc(l)}" title="Tells the SSD which blocks are free, which keeps it fast">TRIM ${esc(l)}</button>`).join("") : "";
+    const benchBtns = letters.map((l) => `<button class="btn ghost small" data-bench="${esc(l)}" data-dname="${esc(d.name)}">Test speed ${esc(l)}</button>`).join("");
+    const trim = letters.length ? `<div class="bench-box" id="bench-${esc(letters[0][0])}">${benchHtml(lastBench(d.name))}</div><div class="row-gap end">${benchBtns}${trimBtns}</div>` : "";
     return `<div class="card">
       <div class="drive-head"><div><div class="drive-name">${esc(d.name)}</div><div class="muted small">${esc(kind(d))}</div></div>
         <span class="badge ${statusCls}">${esc(d.health || "Unknown")}</span></div>
@@ -792,6 +795,7 @@ function demo(cmd, args = {}) {
   if (cmd === "updates_list") return wait(DEMO_UPDATES.map((x) => ({ ...x })), 1500);
   if (cmd === "update_app") return wait(args.id === "Zoom.Zoom" ? { ok: false, message: "The app is open. Close it and try again." } : { ok: true, message: "Updated" }, 1200);
   if (cmd === "speed_test") return wait({ ping: 12.4, jitter: 1.8, down: 487.3, up: 41.2, isp: "Comcast Cable", server: "Chicago, US" }, 3000);
+  if (cmd === "bench") return wait({ seq_write: 5120.4, seq_read: 6830.9, rand_read: 78.2, rand_write: 214.6, rand_read_iops: 19091, rand_write_iops: 52392, test_size: 1073741824 }, 2800);
   if (cmd === "startup_list") return wait(DEMO_STARTUP.map((x) => ({ ...x })), 600);
   if (cmd === "startup_set") { const it = DEMO_STARTUP.find((x) => x.id === args.id); it.enabled = args.on; return wait(args.on, 250); }
   return wait(null);
@@ -1100,6 +1104,61 @@ function demoSpeedSteps(cb) {
   cb({ phase: "ping", result: r });
   setTimeout(() => cb({ phase: "down", result: r }), 800);
   setTimeout(() => cb({ phase: "up", result: { ...r, down: 487.3 } }), 2000);
+}
+
+/* ---------- drive speed test ---------- */
+const BENCH_ROWS = [["seq_read", "Big files, read"], ["seq_write", "Big files, write"], ["rand_read", "Small files, read"], ["rand_write", "Small files, write"]];
+const mbsTxt = (v) => (v >= 100 ? Math.round(v).toLocaleString("en-US") : v.toFixed(1)) + " MB/s";
+function lastBench(name) { try { return JSON.parse(localStorage.getItem("bench:" + name) || "null"); } catch { return null; } }
+function benchVerdict(r) {
+  const s = r.seq_read;
+  const kind = s >= 5000 ? "a top NVMe SSD" : s >= 1800 ? "a good NVMe SSD" : s >= 380 ? "a SATA SSD" : s >= 100 ? "a hard drive" : "a USB stick or an old hard drive";
+  return `About as fast as ${kind}.`;
+}
+function benchHtml(saved, phase, partial) {
+  if (!saved && !phase) return "";
+  const r = partial || saved?.r || {};
+  const rows = BENCH_ROWS.map(([k, label]) => {
+    const running = phase === k;
+    const v = r[k];
+    const val = running ? '<span class="muted">testing...</span>' : v ? mbsTxt(v) : '<span class="muted">-</span>';
+    return `<div class="stat"><div class="k">${label}</div><div class="v ${running ? "pulse" : ""}">${val}</div></div>`;
+  }).join("");
+  const foot = phase ? "Testing. Try not to use this drive for a moment." : `${benchVerdict(r)} <span class="muted">Tested ${new Date(saved.at).toLocaleDateString()}.</span>`;
+  return `<div class="card-title bench-title">Drive speed</div><div class="stats">${rows}</div><div class="small bench-foot">${foot}</div>`;
+}
+
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-bench]");
+  if (!b) return;
+  const letter = b.dataset.bench, name = b.dataset.dname;
+  const ok = await confirmBox(`Test the speed of ${letter}?`, `Telemetry writes one test file to ${esc(letter)} (up to 1 GB), reads it back, then deletes it. Your own files are not touched. It takes about 30 seconds.`, "Start test");
+  if (!ok) return;
+  const box = b.closest(".card").querySelector(".bench-box");
+  $$("[data-bench]").forEach((x) => (x.disabled = true));
+  let partial = {};
+  const onStep = (p) => { partial = p.result; box.innerHTML = benchHtml(null, p.phase, p.result); };
+  onStep({ phase: "seq_write", result: {} });
+  let unlisten = null;
+  if (DEMO) demoBenchSteps(onStep); else unlisten = await T.event.listen("bench-progress", (ev) => onStep(ev.payload));
+  try {
+    const r = await call("bench", { letter });
+    const saved = { r, at: Date.now() };
+    localStorage.setItem("bench:" + name, JSON.stringify(saved));
+    box.innerHTML = benchHtml(saved);
+  } catch (err) {
+    box.innerHTML = benchHtml(lastBench(name));
+    toast(String(err));
+  } finally {
+    if (unlisten) unlisten();
+    $$("[data-bench]").forEach((x) => (x.disabled = false));
+  }
+});
+function demoBenchSteps(cb) {
+  const r = { seq_write: 0, seq_read: 0, rand_read: 0, rand_write: 0 };
+  setTimeout(() => cb({ phase: "seq_read", result: { ...r, seq_write: 5120.4 } }), 700);
+  setTimeout(() => cb({ phase: "rand_read", result: { ...r, seq_write: 5120.4, seq_read: 6830.9 } }), 1400);
+  setTimeout(() => cb({ phase: "rand_write", result: { ...r, seq_write: 5120.4, seq_read: 6830.9, rand_read: 78.2 } }), 2100);
 }
 
 /* ---------- start (last, so all demo data above is ready) ---------- */
