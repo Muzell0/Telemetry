@@ -324,6 +324,18 @@ input[type=checkbox].tog:disabled { opacity: 0.5; cursor: wait; }
 .hs-pts { font-weight: 700; min-width: 34px; text-align: right; }
 .hs-ok { color: var(--muted); }
 
+/* Privacy and tweaks */
+.tw-head { align-items: flex-start; margin-bottom: 8px; }
+.pv-row { display: flex; align-items: center; gap: 14px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.pv-row:last-child { border-bottom: 0; }
+.pv-text { flex: 1; min-width: 0; }
+.pv-title { font-weight: 600; }
+.pv-state { font-size: 12px; min-width: 76px; text-align: right; }
+.seg { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.seg .btn.on { border-color: var(--accent); color: var(--accent); }
+.nv-now { display: flex; gap: 28px; margin: 4px 0 6px; flex-wrap: wrap; }
+.nv-now .v { font-size: 20px; font-weight: 700; }
+
 /* Modal and toast */
 .modal { position: fixed; inset: 0; background: rgba(5, 6, 10, 0.65); display: grid; place-items: center; z-index: 10; }
 .modal-box { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 22px; width: min(460px, 90vw); }

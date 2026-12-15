@@ -2,6 +2,8 @@
 
 mod bench;
 mod clean;
+mod nvidia;
+mod privacy;
 mod procs;
 mod sensors;
 mod space;
@@ -40,7 +42,11 @@ fn main() {
             updates::update_app,
             speedtest::speed_test,
             bench::bench,
-            sensors::sensors
+            sensors::sensors,
+            nvidia::nv_cache,
+            nvidia::nv_cache_set,
+            privacy::privacy_list,
+            privacy::privacy_set
         ])
         .run(tauri::generate_context!())
         .expect("error while running Telemetry");

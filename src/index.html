@@ -30,6 +30,8 @@
       <button class="nav" data-page="specs"><span class="dot"></span>Specs</button>
       <button class="nav" data-page="sensors"><span class="dot"></span>Sensors</button>
       <button class="nav" data-page="speed"><span class="dot"></span>Speed test</button>
+      <div class="nav-label">Settings</div>
+      <button class="nav" data-page="tweaks"><span class="dot"></span>Privacy and tweaks</button>
     </nav>
     <div class="sidebar-foot">v0.2.0</div>
   </aside>
@@ -325,6 +327,29 @@
         <div class="card-title">Temperatures</div>
         <div id="sn-temps" class="sn-temps"><div class="muted">Reading...</div></div>
         <div class="muted small sn-note">Windows doesn't share the exact CPU temperature without installing a special driver, so Telemetry doesn't show one. The board sensor, when your PC has one, is a rough stand in.</div>
+      </div>
+    </section>
+    <!-- PRIVACY AND TWEAKS -->
+    <section class="page" id="page-tweaks">
+      <header class="page-head">
+        <h1>Privacy and tweaks</h1>
+        <p class="muted">Switch off what Windows tracks and advertises, and keep the graphics cache in check.</p>
+      </header>
+
+      <div class="card">
+        <div class="row-between tw-head">
+          <div>
+            <div class="card-title">Privacy</div>
+            <div class="muted small">The same switches as in Windows Settings. Turning one back on restores Windows' normal setting.</div>
+          </div>
+          <button class="btn ghost small" id="pv-all">Turn all off</button>
+        </div>
+        <div id="pv-list"><div class="muted">Reading settings...</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">NVIDIA shader cache size</div>
+        <div id="nv-body"><div class="muted">Checking for an NVIDIA graphics card...</div></div>
       </div>
     </section>
   </main>

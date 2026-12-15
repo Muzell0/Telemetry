@@ -58,6 +58,7 @@ function go(page) {
   if (page === "sensors") startSensors(); else stopSensors();
   if (page === "updates" && !loaded.updates) { loaded.updates = true; checkUpdates(); }
   if (page === "speed" && !loaded.speed) { loaded.speed = true; showLastSpeed(); }
+  if (page === "tweaks" && !loaded.tweaks) { loaded.tweaks = true; loadPrivacy(); loadNvCache(); }
   if (page === "space" && spaceView) drawMap();
 }
 $$(".nav[data-page]").forEach((n) => (n.onclick = () => go(n.dataset.page)));
@@ -242,7 +243,7 @@ function renderDone(res, req) {
   $("#done-log").innerHTML = res.log.filter(([, b]) => b > 0).sort((a, b) => b[1] - a[1]).map(([l, b]) => `<div class="log-row"><span>${esc(l)}</span><span>+${fmt(b)}</span></div>`).join("");
   const nv = req.ids.some((i) => /NVIDIA\\DXCache/i.test(i));
   $("#done-tip").innerHTML = nv
-    ? "Tip: stop the NVIDIA shader cache from growing back. In the NVIDIA App go to Graphics > Global Settings > Shader Cache Size and pick 10 GB."
+    ? 'Tip: stop the NVIDIA shader cache from growing this big again. <button class="btn ghost small" data-goto="tweaks">Set a size cap</button>'
     : "Some space may only show up after a restart.";
   show("#clean-done");
 }
@@ -802,6 +803,10 @@ function demo(cmd, args = {}) {
   if (cmd === "speed_test") return wait({ ping: 12.4, jitter: 1.8, down: 487.3, up: 41.2, isp: "Comcast Cable", server: "Chicago, US" }, 3000);
   if (cmd === "bench") return wait({ seq_write: 5120.4, seq_read: 6830.9, rand_read: 78.2, rand_write: 214.6, rand_read_iops: 19091, rand_write_iops: 52392, test_size: 1073741824 }, 2800);
   if (cmd === "sensors") return wait(demoSensors(), 120);
+  if (cmd === "privacy_list") return wait(DEMO_PRIVACY.map((x) => ({ ...x })), 200);
+  if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
+  if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
+  if (cmd === "nv_cache_set") { DEMO_NV.limit_mb = args.mb; return wait({ ...DEMO_NV }, 500); }
   if (cmd === "startup_list") return wait(DEMO_STARTUP.map((x) => ({ ...x })), 600);
   if (cmd === "startup_set") { const it = DEMO_STARTUP.find((x) => x.id === args.id); it.enabled = args.on; return wait(args.on, 250); }
   return wait(null);
@@ -1368,6 +1373,86 @@ async function renderHealth() {
     if (renderHealth.again) { renderHealth.again = false; renderHealth(); }
   }
 }
+
+/* ---------- privacy and tweaks ---------- */
+let privacy = [];
+async function loadPrivacy() {
+  try { privacy = (await call("privacy_list")) || []; } catch (e) { toast(String(e)); }
+  renderPrivacy();
+}
+function renderPrivacy() {
+  const offCount = privacy.filter((p) => !p.on).length;
+  $("#pv-all").disabled = offCount === privacy.length;
+  $("#pv-list").innerHTML = privacy.map((p) => `
+    <div class="pv-row">
+      <div class="pv-text"><div class="pv-title">${esc(p.title)}</div><div class="muted small">${esc(p.detail)}</div></div>
+      <span class="pv-state ${p.on ? "muted" : "good"}">${p.on ? "On" : "Off, private"}</span>
+      <input type="checkbox" class="tog" data-pv="${esc(p.id)}" ${p.on ? "checked" : ""} />
+    </div>`).join("") || '<div class="muted">No settings found.</div>';
+}
+async function setPrivacy(id, on) {
+  const p = privacy.find((x) => x.id === id);
+  try { p.on = await call("privacy_set", { id, on }); }
+  catch (e) { toast(String(e)); }
+}
+document.addEventListener("change", async (e) => {
+  const t = e.target.closest("[data-pv]");
+  if (!t) return;
+  t.disabled = true;
+  await setPrivacy(t.dataset.pv, t.checked);
+  renderPrivacy();
+});
+$("#pv-all").onclick = async () => {
+  const todo = privacy.filter((p) => p.on);
+  if (!(await confirmBox("Turn all of these off?", `This switches off ${todo.length} tracking and suggestion features. You can turn any of them back on here later.`, "Turn all off"))) return;
+  for (const p of todo) await setPrivacy(p.id, false);
+  renderPrivacy();
+  toast("Done. A few changes show up after you sign out.");
+};
+
+const NV_SIZES = [[1024, "1 GB"], [5120, "5 GB"], [10240, "10 GB"], [102400, "100 GB"], [4294967295, "Unlimited"]];
+const nvLabel = (mb) => (mb == null ? "Driver default" : NV_SIZES.find((x) => x[0] === mb)?.[1] || (mb === 0 ? "Off" : fmt(mb * 1024 * 1024)));
+let nvInfo = null;
+async function loadNvCache() {
+  try { nvInfo = await call("nv_cache"); } catch (e) { nvInfo = { available: false, error: String(e) }; }
+  renderNv();
+}
+function renderNv() {
+  const n = nvInfo;
+  if (!n.available) {
+    $("#nv-body").innerHTML = `<div class="muted">${esc(n.error || "No NVIDIA graphics found.")} This setting is only for NVIDIA graphics cards.</div>`;
+    return;
+  }
+  $("#nv-body").innerHTML = `
+    <div class="muted small">Games save ready-made shaders here so they load faster and stutter less. Left alone, the cache can grow to tens of GB. A cap of 10 GB is plenty for most people.</div>
+    <div class="nv-now"><div><div class="muted small">Size cap</div><div class="v">${esc(nvLabel(n.limit_mb))}</div></div><div><div class="muted small">Cache holds now</div><div class="v">${fmt(n.used)}</div></div></div>
+    <div class="seg">${NV_SIZES.map(([mb, l]) => `<button class="btn ghost small ${n.limit_mb === mb ? "on" : ""}" data-nv="${mb}">${l}${mb === 10240 ? " (best for most)" : ""}</button>`).join("")}</div>
+    <div class="muted small" style="margin-top:10px">A new cap doesn't delete anything now. The driver trims the cache over time, or clear it on the <button class="linkish" data-goto="clean">Clean</button> page.</div>`;
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-nv]");
+  if (!b) return;
+  const mb = Number(b.dataset.nv);
+  if (!(await confirmBox(`Set the shader cache cap to ${nvLabel(mb)}?`, "This changes one NVIDIA driver setting, the same one as NVIDIA App > Graphics > Global Settings > Shader Cache Size. You can change it back any time.", "Set cap"))) return;
+  try { nvInfo = await call("nv_cache_set", { mb }); toast(`Shader cache capped at ${nvLabel(mb)}`); }
+  catch (err) { toast(String(err)); }
+  renderNv();
+});
+const DEMO_NV = { available: true, limit_mb: null, used: 71.6 * DGB, error: null };
+const DEMO_PRIVACY = [
+  ["ads", "Personalized ads in apps", "Apps can use an advertising ID to show you ads based on what you do.", true],
+  ["tailored", "Tips based on your diagnostic data", "Microsoft uses the data your PC sends to pick tips, ads and suggestions for you.", true],
+  ["silent_apps", "Suggested apps install themselves", "Windows can quietly install suggested apps and games, like the ones that appear in Start.", true],
+  ["start_suggest", "App suggestions in Start", "Ads for apps from the Microsoft Store in the Start menu.", true],
+  ["settings_suggest", "Suggestions in the Settings app", "Suggested content and offers shown inside Settings.", false],
+  ["tips", "Tips and tricks pop ups", "Notifications with tips and suggestions as you use Windows.", true],
+  ["lock_facts", "Fun facts and tips on the lock screen", "Extra text, tips and promotions on top of your lock screen picture.", true],
+  ["web_search", "Web results in Start search", "Searching in Start also searches Bing and shows web results. Takes effect after you sign out.", true],
+  ["app_tracking", "Track which apps you open", "Windows keeps a list of the apps you launch to improve Start and search.", true],
+  ["language", "Websites see your language list", "Sites can read the languages you've added to Windows to show local content.", true],
+  ["typing", "Learn from your typing and handwriting", "Windows collects what you type and write to build a personal dictionary.", true],
+  ["feedback", "Windows asks for feedback", "Pop ups asking you to rate Windows or give feedback.", true],
+].map(([id, title, detail, on]) => ({ id, title, detail, on }));
 
 /* ---------- start (last, so all demo data above is ready) ---------- */
 renderOverview();
