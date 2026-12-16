@@ -346,6 +346,13 @@ async function renderSpecs() {
   card("Motherboard", [s.board?.maker, s.board?.model].filter(Boolean).join(" "), [["BIOS", s.bios?.version], ["BIOS date", s.bios?.date]]);
   card("Windows", s.os?.name, [["Version", s.os?.version], ["Build", s.os?.build], ["Installed", s.os?.installed], ["Uptime", hours(s.os?.bootedHours)]]);
   card("Computer", s.computer?.name, [["Maker", s.computer?.maker], ["Model", s.computer?.model]]);
+  const bat = await getBattery().catch(() => null);
+  for (const b of bat?.batteries || []) {
+    const [cls, verdict] = b.health >= 80 ? ["good", "Healthy"] : b.health >= 60 ? ["warn", "Worn, but fine"] : ["bad", "Worn out. Consider a new battery."];
+    const meter = `<div class="meter ${cls === "good" ? "" : cls}" style="margin-top:12px"><div style="width:${b.health}%"></div></div>
+      <div class="muted small" style="margin-top:8px">It holds ${b.health}% of the charge it held when new, so a full charge lasts about ${b.health}% as long. ${cls === "good" ? "" : "Batteries wear with use; that's normal."}</div>`;
+    card("Battery", `${b.health}% health, ${verdict.toLowerCase()}`, [["Now", bat.charge != null ? `${bat.charge}%${bat.plugged_in ? ", plugged in" : ""}` : ""], ["Holds", `${(b.full / 1000).toFixed(1)} of ${(b.design / 1000).toFixed(1)} Wh`], ["Charge cycles", b.cycles ?? ""], ["Model", [b.maker, b.name].filter(Boolean).join(" ")]], meter);
+  }
   $("#specs-body").innerHTML = cards.join("");
 
   specsText = [
@@ -354,6 +361,7 @@ async function renderSpecs() {
     `RAM: ${fmt(ramTotal)} (${ram.length} sticks @ ${running || rated} MT/s)`,
     `Motherboard: ${[s.board?.maker, s.board?.model].filter(Boolean).join(" ")} (BIOS ${s.bios?.version})`,
     `OS: ${s.os?.name} build ${s.os?.build}`,
+    ...(bat?.batteries || []).map((b) => `Battery: ${b.health}% health (${b.cycles ?? "?"} cycles)`),
   ].join("\n");
 }
 $("#specs-copy").onclick = async () => {
@@ -905,12 +913,14 @@ function demo(cmd, args = {}) {
   if (cmd === "sensors") return wait(demoSensors(), 120);
   if (cmd === "privacy_list") return wait(DEMO_PRIVACY.map((x) => ({ ...x })), 200);
   if (cmd === "account_check") return wait(true, 50);
+  // Add #laptop to the address to preview the battery card.
+  if (cmd === "battery") return wait(location.hash.includes("laptop") ? { batteries: [{ name: "DELL 9JRV083", maker: "SMP", chemistry: "LiP", design: 56000, full: 41720, cycles: 312, health: 75 }], charge: 64, plugged_in: true } : { batteries: [], charge: null, plugged_in: null }, 300);
   if (cmd === "problems") { const n = Date.now() / 1000; return wait({ days: 30, read: true,
     blue_screens: [{ when: n - 3 * 86400, code: "0x116", name: "VIDEO_TDR_FAILURE", meaning: "Your graphics driver stopped responding. Update or reinstall the graphics driver, and undo any GPU overclock." }],
     shutdowns: [n - 12 * 86400], hardware: 0, hardware_last: 0,
     apps: [{ app: "RobloxPlayerBeta.exe", crashes: 4, hangs: 1, last: n - 86400 }, { app: "Discord.exe", crashes: 0, hangs: 2, last: n - 6 * 86400 }, { app: "explorer.exe", crashes: 1, hangs: 0, last: n - 20 * 86400 }] }, 900); }
   // Add #update to the address to preview the update banner.
-  if (cmd === "app_update_check") return wait({ current: "0.6.0", latest: location.hash.includes("update") ? "0.6.1" : null }, 100);
+  if (cmd === "app_update_check") return wait({ current: "0.6.1", latest: location.hash.includes("update") ? "0.6.2" : null }, 100);
   if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
@@ -1454,6 +1464,11 @@ async function healthChecks() {
     getStartup().catch(() => null),
     problemsData ? Promise.resolve(problemsData) : call("problems").then((x) => (problemsData = x)).catch(() => null),
   ]);
+  const bat = await getBattery().catch(() => null);
+  for (const b of bat?.batteries || []) {
+    if (b.health < 50) out.push([8, "Your battery is worn out", `It holds ${b.health}% of its original charge. A new battery would last much longer.`, "specs"]);
+    else if (b.health < 70) out.push([3, "Your battery is wearing", `It holds ${b.health}% of its original charge.`, "specs"]);
+  }
   if (pb?.read) {
     const b = pb.blue_screens.length, sd = pb.shutdowns.length;
     if (b) out.push([Math.min(20, 6 * b), `${b} blue ${b === 1 ? "screen" : "screens"} in the last 30 days`, b === 1 ? "Windows crashed once. See what caused it." : "Windows keeps crashing. See what's causing it.", "problems"]);
@@ -1524,6 +1539,10 @@ async function renderHealth() {
     if (renderHealth.again) { renderHealth.again = false; renderHealth(); }
   }
 }
+
+/* ---------- battery ---------- */
+let batteryP = null;
+const getBattery = () => (batteryP ??= call("battery"));
 
 /* ---------- problems ---------- */
 let problemsData = null;

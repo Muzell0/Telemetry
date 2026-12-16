@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod battery;
 mod bench;
 mod clean;
 mod mft;
@@ -43,6 +44,7 @@ fn main() {
             procs::processes,
             procs::process_end,
             problems::problems,
+            battery::battery,
             updater::app_update_check,
             updater::app_update_install,
             updates::updates_list,
