@@ -944,6 +944,7 @@ function demo(cmd, args = {}) {
   if (cmd === "gaming_set") { DEMO_GAMING.find((x) => x.id === args.id).on = args.on; return wait(args.on, 150); }
   if (cmd === "hibernation") return wait({ ...DEMO_HIB }, 200);
   if (cmd === "hibernation_set") { DEMO_HIB.on = args.on; DEMO_HIB.size = args.on ? 12.8 * DGB : 0; return wait({ ...DEMO_HIB }, 500); }
+  if (cmd === "device_problems") return wait(location.hash === "#nodev" ? [] : [{ name: "PCI Simple Communications Controller", class: "", code: 28, meaning: "No driver is installed. Windows Update or the maker's website usually has one.", disabled: false }, { name: "Integrated Webcam", class: "Camera", code: 22, meaning: "Turned off in Device Manager.", disabled: true }], 600);
   if (cmd === "displays") return wait(location.hash === "#hz" ? [{ name: "LG ULTRAGEAR", width: 2560, height: 1440, hz: 60, max_hz: 165, primary: true }] : [{ name: "LG ULTRAGEAR", width: 2560, height: 1440, hz: 165, max_hz: 165, primary: true }, { name: "DELL P2419H", width: 1920, height: 1080, hz: 60, max_hz: 60, primary: false }], 200);
   if (cmd === "security") { const n = Date.now() / 1000; return wait({ antivirus: [{ name: "Windows Defender", on: true, outdated: false }], defender_realtime: true, defs_updated: n - 3600 * 5, last_scan: n - 86400 * 2, firewall: [["Domain", true], ["Private", true], ["Public", true]] }, 500); }
   if (cmd === "boot_times") { const n = Date.now() / 1000; return wait([41200, 38900, 52300, 44100, 39800, 47600].map((ms, i) => ({ when: n - i * 2 * 86400, ms, after_ms: Math.round(ms * 0.42) })), 400); }
@@ -967,7 +968,7 @@ function demo(cmd, args = {}) {
     shutdowns: [n - 12 * 86400], hardware: 0, hardware_last: 0,
     apps: [{ app: "RobloxPlayerBeta.exe", crashes: 4, hangs: 1, last: n - 86400 }, { app: "Discord.exe", crashes: 0, hangs: 2, last: n - 6 * 86400 }, { app: "explorer.exe", crashes: 1, hangs: 0, last: n - 20 * 86400 }] }, 900); }
   // Add #update to the address to preview the update banner.
-  if (cmd === "app_update_check") return wait({ current: "0.7.2", latest: location.hash.includes("update") ? "0.7.3" : null }, 100);
+  if (cmd === "app_update_check") return wait({ current: "0.7.3", latest: location.hash.includes("update") ? "0.7.4" : null }, 100);
   if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
@@ -1541,7 +1542,7 @@ function demoSensors() {
 let ovData = null;
 async function healthChecks() {
   const out = [];
-  const [ov, ds, sp, st, pb, win, bat, sec] = await Promise.all([
+  const [ov, ds, sp, st, pb, win, bat, sec, devs] = await Promise.all([
     ovData ? Promise.resolve(ovData) : call("overview"),
     getDrives().catch(() => null),
     getSpecs().catch(() => null),
@@ -1550,7 +1551,10 @@ async function healthChecks() {
     getWin().catch(() => null),
     getBattery().catch(() => null),
     getSec().catch(() => null),
+    getDevices(),
   ]);
+  const badDev = (devs || []).filter((d) => !d.disabled);
+  if (badDev.length) out.push([Math.min(6, 3 * badDev.length), badDev.length === 1 ? `${badDev[0].name} has a problem` : `${badDev.length} devices have a problem`, "Usually a missing or broken driver.", "problems"]);
   if (sec?.antivirus?.length) {
     const on = sec.antivirus.filter((a) => a.on);
     const defsDays = sec.defs_updated ? (Date.now() / 1000 - sec.defs_updated) / 86400 : 0;
@@ -1674,6 +1678,8 @@ async function buildReport() {
     L.push(`  Sudden shutdowns: ${pb.shutdowns.length}`, `  Hardware errors: ${pb.hardware}`);
     pb.apps.slice(0, 5).forEach((a) => L.push(`  ${a.app}: ${a.crashes} crashes, ${a.hangs} hangs`));
   }
+  const devs = (await getDevices()) || [];
+  if (devs.some((d) => !d.disabled)) L.push("", "Devices with problems:", ...devs.filter((d) => !d.disabled).map((d) => `  ${d.name} (code ${d.code})`));
   if (win) {
     L.push("", "Windows:");
     if (win.last_ok) L.push(`  Last update ${ago(win.last_ok.when)}: ${win.last_ok.title}`);
@@ -1803,11 +1809,26 @@ const ago = (t) => {
 const when = (t) => new Date(t * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 async function loadProblems() {
   $("#pb-body").innerHTML = '<div class="card muted">Reading Windows\' logs...</div>';
+  devicesP = null;
+  getDevices().then(renderDevices);
   try { problemsData = await call("problems"); } catch (e) { problemsData = null; toast(String(e)); }
   renderProblems();
   renderHealth();
 }
 $("#pb-refresh").onclick = loadProblems;
+let devicesP = null;
+const getDevices = () => (devicesP ??= call("device_problems").catch(() => null));
+function renderDevices(list) {
+  if (!Array.isArray(list)) { $("#dv-body").innerHTML = ""; return; }
+  const bad = list.filter((d) => !d.disabled), off = list.filter((d) => d.disabled);
+  const row = (d) => `<div class="pb-row"><div><div>${esc(d.name)}</div><div class="muted small">${esc(d.meaning)}</div></div><div class="muted small">${esc(d.class || "")}</div></div>`;
+  $("#dv-body").innerHTML = `<div class="card"><div class="card-title">Devices</div>
+    <div class="cta-title ${bad.length ? "warn" : "good"}">${bad.length ? `${bad.length} ${bad.length === 1 ? "device has" : "devices have"} a problem` : "All devices are working"}</div>
+    <div class="muted">${bad.length ? "These show a yellow warning in Device Manager. A missing or broken driver is the usual cause." : "Nothing shows a warning in Device Manager."}</div>
+    ${bad.length ? `<div style="margin-top:10px">${bad.map(row).join("")}</div>` : ""}
+    ${off.length ? `<div class="muted small" style="margin-top:10px">Turned off on purpose: ${off.map((d) => esc(d.name)).join(", ")}</div>` : ""}
+    <div class="ws-actions"><button class="btn ghost" data-openwin="devices">Open Device Manager</button></div></div>`;
+}
 function renderProblems() {
   const p = problemsData;
   if (!p || !p.read) { $("#pb-body").innerHTML = '<div class="card muted">Telemetry couldn\'t read Windows\' logs on this PC.</div>'; return; }

@@ -6,6 +6,7 @@ mod boot;
 mod security;
 mod display;
 mod gaming;
+mod devices;
 mod clean;
 mod dupes;
 mod mft;
@@ -56,6 +57,7 @@ fn main() {
             boot::boot_times,
             security::security,
             display::displays,
+            devices::device_problems,
             gaming::gaming_list,
             gaming::gaming_set,
             dupes::dupes_scan,

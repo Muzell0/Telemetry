@@ -24,6 +24,7 @@ Angelo's Windows PC health app (Tauri v2: Rust backend, plain HTML/CSS/JS fronte
 - Connection (`net.rs`) only reads adapter info; its one action is `ipconfig /flushdns`.
 - Power plans (`power.rs`): only `powercfg /setactive` with a GUID from the current `powercfg /list`. Plans are never created, edited or deleted. Hibernation is only toggled with `powercfg /hibernate on|off` after a confirm; never delete hiberfil.sys by hand.
 - Boot time (`boot.rs`) only reads the Diagnostics-Performance event log.
+- Devices (`devices.rs`) only reads Win32_PnPEntity; the UI only opens Device Manager.
 - Gaming switches (`gaming.rs`): only the HKCU values in `switches()` (Settings' Gaming page values), ids from the UI, same-user check like privacy. Mouse acceleration only via SPI_SETMOUSE to (6,10,1) or (0,0,0).
 - Screens (`display.rs`) only read display modes (EnumDisplaySettingsW). Never call ChangeDisplaySettings; the UI opens Windows' advanced display settings instead.
 - Security (`security.rs`) only reads Security Center, Defender status and firewall profiles. It never turns anything on or off; the UI only opens Windows Security (`OPENABLE` id `security`).
