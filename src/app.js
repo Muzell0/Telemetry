@@ -969,7 +969,7 @@ function demo(cmd, args = {}) {
     shutdowns: [n - 12 * 86400], hardware: 0, hardware_last: 0,
     apps: [{ app: "RobloxPlayerBeta.exe", crashes: 4, hangs: 1, last: n - 86400 }, { app: "Discord.exe", crashes: 0, hangs: 2, last: n - 6 * 86400 }, { app: "explorer.exe", crashes: 1, hangs: 0, last: n - 20 * 86400 }] }, 900); }
   // Add #update to the address to preview the update banner.
-  if (cmd === "app_update_check") return wait({ current: "0.7.4", latest: location.hash.includes("update") ? "0.7.5" : null }, 100);
+  if (cmd === "app_update_check") return wait({ current: "0.7.5", latest: location.hash.includes("update") ? "0.7.6" : null }, 100);
   if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
@@ -1263,9 +1263,11 @@ const DEMO_UPDATES = [
 
 /* ---------- your connection ---------- */
 const linkSpeed = (bps) => !bps ? "" : bps >= 1e9 ? `${+(bps / 1e9).toFixed(1)} Gbps` : `${Math.round(bps / 1e6)} Mbps`;
+let netKind = "";
 async function loadConnection() {
   let c = null;
   try { c = await call("connection"); } catch { /* shown below */ }
+  netKind = c?.links?.[0] ? (c.links[0].wifi ? "Wi-Fi" : "Cable") : "";
   if (!c || !c.links.length) { $("#net-body").innerHTML = "Not connected to a network right now."; return; }
   $("#net-body").innerHTML = c.links.map((l) => {
     const w = l.wifi ? c.wifi : null;
@@ -1312,7 +1314,35 @@ function showSpeed(r, when) {
   $("#spd-sub").textContent = speedVerdict(r).split(". ").slice(1).join(". ");
   $("#spd-foot").textContent = [r.isp && `Your provider: ${r.isp}`, r.server && `Test server: ${r.server}`, when && `Tested ${when}`].filter(Boolean).join(" · ");
 }
+function speedHistory() {
+  try { const h = JSON.parse(localStorage.getItem("speedHistory") || "[]"); return Array.isArray(h) ? h : []; } catch { return []; }
+}
+const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0; };
+function renderSpeedHistory() {
+  const h = speedHistory();
+  $("#sh-card").classList.toggle("hidden", !h.length);
+  if (!h.length) return;
+  const mb = (v) => (v >= 100 ? Math.round(v) : v.toFixed(1)) + " Mbps";
+  const [last, ...rest] = h;
+  const usual = median(rest.map((x) => x.down));
+  $("#sh-sum").textContent = rest.length < 2 ? "Run a few more tests over different days to see what's normal for you."
+    : last.down < usual * 0.6 ? `Your last test was much slower than usual (${mb(last.down)} vs about ${mb(usual)}). If it stays slow, restart your router${last.via === "Wi-Fi" ? " or move closer to it" : ""}.`
+    : last.down > usual * 1.4 ? `Your last test was faster than usual (${mb(last.down)} vs about ${mb(usual)}).`
+    : `About the same as usual, around ${mb(usual)} down.`;
+  const top = Math.max(...h.map((x) => x.down), 1);
+  $("#sh-list").innerHTML = h.slice(0, 10).map((x) => `<div class="pb-row sh-row">
+      <div class="muted small" style="flex:0 0 200px">${esc(new Date(x.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }))}${x.via ? ` · ${esc(x.via)}` : ""}</div>
+      <div class="sh-bar"><div style="width:${Math.max(2, (x.down / top) * 100)}%"></div></div>
+      <div class="small" style="flex:0 0 250px;text-align:right">${mb(x.down)} down · ${mb(x.up)} up · ${Math.round(x.ping)} ms</div>
+    </div>`).join("");
+}
+$("#sh-clear").onclick = async () => {
+  if (!(await confirmBox("Clear past tests?", "This forgets the speed test results saved in Telemetry. Nothing else changes.", "Clear"))) return;
+  localStorage.removeItem("speedHistory");
+  renderSpeedHistory();
+};
 function showLastSpeed() {
+  renderSpeedHistory();
   try {
     const last = JSON.parse(localStorage.getItem("lastSpeed") || "null");
     if (last) { showSpeed(last.r, new Date(last.at).toLocaleString()); $("#spd-go").textContent = "Test again"; }
@@ -1337,6 +1367,10 @@ $("#spd-go").onclick = async () => {
   try {
     const r = await call("speed_test");
     localStorage.setItem("lastSpeed", JSON.stringify({ r, at: Date.now() }));
+    const h = speedHistory();
+    h.unshift({ at: Date.now(), down: r.down, up: r.up, ping: r.ping, via: netKind });
+    localStorage.setItem("speedHistory", JSON.stringify(h.slice(0, 20)));
+    renderSpeedHistory();
     showSpeed(r, "just now");
     $("#spd-go").textContent = "Test again";
   } catch (e) {

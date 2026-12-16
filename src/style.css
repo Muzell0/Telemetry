@@ -391,3 +391,8 @@ input[type=checkbox].tog:disabled { opacity: 0.5; cursor: wait; }
 .bt-bars { display: flex; align-items: flex-end; gap: 5px; height: 42px; margin-left: auto; }
 .bt-bars div { width: 12px; border-radius: 3px 3px 0 0; background: linear-gradient(180deg, var(--accent), var(--accent-2)); opacity: 0.55; }
 .bt-bars div:last-child { opacity: 1; }
+
+.sh-row { display: flex; gap: 14px; align-items: center; }
+.sh-bar { flex: 1; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.06); overflow: hidden; }
+.sh-bar > div { height: 100%; border-radius: 4px; background: linear-gradient(90deg, #4ad6ff, #a66bff); }
+#sh-card { margin-top: 14px; }

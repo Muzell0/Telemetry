@@ -35,7 +35,7 @@
       <div class="nav-label">Settings</div>
       <button class="nav" data-page="tweaks"><span class="dot"></span>Privacy and tweaks</button>
     </nav>
-    <div class="sidebar-foot"><button class="btn primary small hidden" id="upd-btn"></button><span id="app-ver">v0.7.4</span></div>
+    <div class="sidebar-foot"><button class="btn primary small hidden" id="upd-btn"></button><span id="app-ver">v0.7.5</span></div>
   </aside>
 
   <main>
@@ -334,6 +334,11 @@
         <button class="btn primary" id="spd-go">Start test</button>
       </div>
       <div class="muted small" id="spd-foot">Uses Cloudflare's public speed test servers. Mbps means megabits per second.</div>
+      <div class="card hidden" id="sh-card">
+        <div class="row-between"><div class="card-title">Past tests</div><button class="btn ghost small" id="sh-clear">Clear</button></div>
+        <div id="sh-sum" class="muted"></div>
+        <div id="sh-list" style="margin-top:8px"></div>
+      </div>
       <div class="card" id="net-card">
         <div class="row-between"><div class="card-title">Your connection</div><button class="btn ghost small" id="net-dns" title="Clears Windows' saved list of website addresses. Fixes some sites not loading.">Fix DNS</button></div>
         <div id="net-body" class="muted">Reading...</div>
