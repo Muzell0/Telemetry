@@ -1092,7 +1092,7 @@ function demo(cmd, args = {}) {
     shutdowns: [n - 12 * 86400], hardware: 0, hardware_last: 0,
     apps: [{ app: "RobloxPlayerBeta.exe", crashes: 4, hangs: 1, last: n - 86400 }, { app: "Discord.exe", crashes: 0, hangs: 2, last: n - 6 * 86400 }, { app: "explorer.exe", crashes: 1, hangs: 0, last: n - 20 * 86400 }] }, 900); }
   // Add #update to the address to preview the update banner.
-  if (cmd === "app_update_check") return wait({ current: "0.8.1", latest: location.hash.includes("update") ? "0.8.2" : null }, 100);
+  if (cmd === "app_update_check") return wait({ current: "0.8.2", latest: location.hash.includes("update") ? "0.8.3" : null }, 100);
   if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
@@ -1594,9 +1594,29 @@ function tempClass(t, hot, warm) { return t >= hot ? "bad" : t >= warm ? "warn" 
 async function readSensors() {
   if (snBusy || document.hidden) return;
   snBusy = true;
-  try { snLast = await call("sensors"); renderSensors(snLast); }
+  try { snLast = await call("sensors"); renderSensors(snLast); renderThrottle(snLast); }
   catch (e) { $("#sn-tiles").innerHTML = `<div class="card muted">Could not read sensors: ${esc(e)}</div>`; }
   finally { snBusy = false; }
+}
+
+/* Throttling: is the CPU or graphics card slowing itself down? Counted over the same 90 seconds as the graphs. */
+const thr = { cpuHeat: [], cpuPower: [], gpuHeat: [] };
+function renderThrottle(s) {
+  const add = (k, v) => { thr[k].push(v); if (thr[k].length > SN_POINTS) thr[k].shift(); };
+  add("cpuHeat", s.cpu_thermal_limit != null && s.cpu_thermal_limit < 100);
+  add("cpuPower", s.cpu_perf_limit != null && s.cpu_perf_limit < 90 && (s.cpu_load || 0) > 40);
+  add("gpuHeat", (s.gpus || []).some((g) => g.thermal_throttle));
+  const pct = (k) => thr[k].length ? Math.round((thr[k].filter(Boolean).length / thr[k].length) * 100) : 0;
+  const known = s.cpu_perf_limit != null || s.cpu_thermal_limit != null || (s.gpus || []).some((g) => g.thermal_throttle != null);
+  const items = [];
+  if (pct("cpuHeat")) items.push(["CPU is slowing down because it's too hot", pct("cpuHeat"), "Clean the dust out of the fans and filters and check every fan spins. On a laptop, keep the vents clear and off soft surfaces. Old thermal paste can also cause this."]);
+  if (pct("gpuHeat")) items.push(["Graphics card is slowing down because it's too hot", pct("gpuHeat"), "Clean its fans, give the case more airflow, or set a slightly lower frame rate cap in games."]);
+  if (pct("cpuPower")) items.push(["CPU is held back by a power limit", pct("cpuPower"), "On a laptop, plug it in and set Windows to Best performance. On a desktop, pick the Balanced or High performance plan in Tweaks, Power."]);
+  $("#th-body").innerHTML = !known
+    ? "<div class=\"muted\">This PC doesn't report slowdowns, so there's nothing to check here.</div>"
+    : items.length
+      ? items.map(([t, p, tip]) => `<div class="pb-row"><div><div class="warn">${t}</div><div class="muted small">${tip}</div></div><div class="small warn" title="Over the last 90 seconds">${p}% of the time</div></div>`).join("")
+      : '<div class="good" style="font-weight:600">No slowdowns</div><div class="muted small">Your CPU and graphics card are running at full speed. Leave this page open while you play a game to check under load.</div>';
 }
 
 // tiles: [key, title, value text, sub text, history, max (null = auto), format for hover]
@@ -1689,8 +1709,9 @@ function demoSensors() {
   const w = (base, amp, p = 7) => Math.max(0, base + amp * Math.sin(demoT / p) + (Math.random() - 0.5) * amp);
   return {
     cpu_load: w(38, 14), cpu_clock: w(4950, 180), cpu_base: 3700, mem_used: 21.4 * DGB + w(0, 0.3) * DGB, mem_total: 31.9 * DGB,
-    gpus: [{ name: "NVIDIA GeForce RTX 4070 SUPER", load: w(92, 6), temp: w(66, 3, 15), fan: w(48, 4, 15), power: w(198, 14), power_limit: 220, clock: w(2715, 40), vram_used: 9.6 * DGB, vram_total: 12 * DGB }],
+    gpus: [{ name: "NVIDIA GeForce RTX 4070 SUPER", load: w(92, 6), temp: w(66, 3, 15), fan: w(48, 4, 15), power: w(198, 14), power_limit: 220, clock: w(2715, 40), vram_used: 9.6 * DGB, vram_total: 12 * DGB, thermal_throttle: location.hash.includes("throttle") && demoT % 4 === 0 }],
     disk_read: w(4e6, 4e6, 3), disk_write: w(1.2e6, 1e6, 4), disk_active: w(6, 5, 3), net_down: w(1.6e6, 1.2e6, 5), net_up: w(90e3, 60e3, 5), board_temp: 41.8,
+    cpu_perf_limit: 100, cpu_thermal_limit: location.hash.includes("throttle") && demoT % 3 ? 82 : 100,
   };
 }
 

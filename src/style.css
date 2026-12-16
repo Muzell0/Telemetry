@@ -406,3 +406,5 @@ input[type=checkbox].tog:disabled { opacity: 0.5; cursor: wait; }
 .nav-gap { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
 .hs-hide { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 18px; line-height: 1; padding: 4px 6px; border-radius: 6px; opacity: 0.5; }
 .hs-hide:hover { opacity: 1; background: var(--panel-2); color: var(--text); }
+
+#sn-throttle { margin-top: 16px; }

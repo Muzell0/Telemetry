@@ -19,6 +19,8 @@ pub struct Gpu {
     pub clock: Option<f64>,
     pub vram_used: Option<u64>,
     pub vram_total: Option<u64>,
+    /// The driver says the card is slowing itself down because it's too hot.
+    pub thermal_throttle: Option<bool>,
 }
 
 #[derive(Serialize, Default, Debug)]
@@ -39,6 +41,10 @@ pub struct Sensors {
     pub net_up: f64,
     /// Motherboard (ACPI) thermal zone, °C. Not the exact CPU temperature.
     pub board_temp: Option<f64>,
+    /// "% Performance Limit": 100 normally, lower when power or heat limits hold the CPU back.
+    pub cpu_perf_limit: Option<f64>,
+    /// Lowest "% Passive Limit" of the thermal zones: below 100 means cooling by slowing down.
+    pub cpu_thermal_limit: Option<f64>,
 }
 
 /* ---------- nvidia-smi ---------- */
@@ -63,9 +69,37 @@ pub fn parse_nvsmi(text: &str) -> Vec<Gpu> {
                 clock: n(6),
                 vram_used: mib(7),
                 vram_total: mib(8),
+                thermal_throttle: None,
             }
         })
         .collect()
+}
+
+/// "Active"/"Not Active" per GPU line, for the thermal slowdown reasons.
+pub fn parse_throttle(text: &str) -> Vec<bool> {
+    text.lines()
+        .filter(|l| l.contains(','))
+        .map(|l| l.split(',').any(|f| f.trim().eq_ignore_ascii_case("active")))
+        .collect()
+}
+
+/// Asked separately (and every few seconds only), so a driver that doesn't know these
+/// fields can't break the main GPU readings.
+fn nvidia_throttle(exe: &str) -> Vec<bool> {
+    static LAST: Mutex<Option<(std::time::Instant, Vec<bool>)>> = Mutex::new(None);
+    let mut l = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((t, v)) = l.as_ref() {
+        if t.elapsed().as_secs() < 3 {
+            return v.clone();
+        }
+    }
+    let out = crate::util::run_out(
+        exe,
+        &["--query-gpu=clocks_throttle_reasons.hw_thermal_slowdown,clocks_throttle_reasons.sw_thermal_slowdown", "--format=csv,noheader"],
+    );
+    let v = parse_throttle(&out);
+    *l = Some((std::time::Instant::now(), v.clone()));
+    v
 }
 
 fn nvidia() -> Vec<Gpu> {
@@ -84,9 +118,15 @@ fn nvidia() -> Vec<Gpu> {
     }
     let q = format!("--query-gpu={NV_FIELDS}");
     let out = crate::util::run_out(&exe, &[&q, "--format=csv,noheader,nounits"]);
-    let g = parse_nvsmi(&out);
+    let mut g = parse_nvsmi(&out);
     if g.is_empty() {
         MISSING.store(true, std::sync::atomic::Ordering::Relaxed); // no NVIDIA card: stop asking
+    }
+    let thr = nvidia_throttle(&exe);
+    if thr.len() == g.len() {
+        for (gpu, t) in g.iter_mut().zip(thr) {
+            gpu.thermal_throttle = Some(t);
+        }
     }
     g
 }
@@ -121,6 +161,8 @@ mod pdh {
         pub dwrite: isize,
         pub idle: isize,
         pub thermal: isize,
+        pub limit: isize,
+        pub passive: isize,
     }
 
     fn wide(s: &str) -> Vec<u16> {
@@ -147,6 +189,8 @@ mod pdh {
                 dwrite: add(r"\PhysicalDisk(_Total)\Disk Write Bytes/sec"),
                 idle: add(r"\PhysicalDisk(_Total)\% Idle Time"),
                 thermal: add(r"\Thermal Zone Information(*)\Temperature"),
+                limit: add(r"\Processor Information(_Total)\% Performance Limit"),
+                passive: add(r"\Thermal Zone Information(*)\% Passive Limit"),
                 q,
             };
             unsafe { PdhCollectQueryData(q) };
@@ -282,6 +326,8 @@ fn read() -> Sensors {
         s.disk_active = q.value(q.idle).map(|i| (100.0 - i).clamp(0.0, 100.0));
         // Thermal zones report Kelvin. Skip zones that read nothing useful.
         s.board_temp = q.array(q.thermal).into_iter().map(|(_, k)| k - 273.15).filter(|c| *c > 5.0 && *c < 125.0).fold(None, |a: Option<f64>, b| Some(a.map_or(b, |a| a.max(b))));
+        s.cpu_perf_limit = q.value(q.limit).filter(|v| *v > 0.0);
+        s.cpu_thermal_limit = q.array(q.passive).into_iter().map(|(_, v)| v).filter(|v| *v > 0.0).fold(None, |a: Option<f64>, b| Some(a.map_or(b, |a| a.min(b))));
         let load = gpu_load_from(&q.array(q.gpu));
         let vram = q.array(q.vram).into_iter().map(|(_, v)| v as u64).max();
         if s.gpus.is_empty() {
@@ -317,6 +363,12 @@ mod tests {
         assert_eq!(laptop[0].power, None);
         assert_eq!(laptop[0].clock, Some(210.0));
         assert!(parse_nvsmi("NVIDIA-SMI has failed because it couldn't communicate with the NVIDIA driver.").is_empty());
+    }
+
+    #[test]
+    fn reads_throttle_reasons() {
+        assert_eq!(parse_throttle("Not Active, Not Active\nActive, Not Active\r\n"), vec![false, true]);
+        assert!(parse_throttle("Field \"clocks_throttle_reasons.hw_thermal_slowdown\" is not a valid field to query.").is_empty());
     }
 
     #[test]
