@@ -60,6 +60,7 @@ function go(page) {
   if (page === "speed" && !loaded.speed) { loaded.speed = true; showLastSpeed(); }
   if (page === "tweaks" && !loaded.tweaks) { loaded.tweaks = true; loadPrivacy(); loadNvCache(); }
   if (page === "space" && spaceView) drawMap();
+  if (page === "clean") checkAccount();
 }
 $$(".nav[data-page]").forEach((n) => (n.onclick = () => go(n.dataset.page)));
 document.addEventListener("click", (e) => {

@@ -30,6 +30,12 @@ It never touches games, programs, documents, downloads, photos, saves, or browse
 - **Sensors:** live CPU load and real clock speed, GPU load, temperature, fan, power and video memory (full detail on NVIDIA), memory, drive activity and network, with 90-second graphs. No extra drivers, so there's no exact CPU temperature.
 - **Privacy and tweaks:** 12 privacy switches (ad tracking, suggestions, tips, web results in Start search and more) that can each be switched back, and an **NVIDIA shader cache size cap** (the same setting as the NVIDIA App).
 
+## What v0.5 adds
+- **Fast Space map:** on NTFS drives it reads the drive's file table directly (like WizTree), so a full drive takes seconds. Hard links count once, so Windows no longer looks bigger than it is.
+- **Live speed test:** download and upload count up while the test runs.
+- **Safer on shared PCs:** if Telemetry is opened with someone else's admin password, the privacy and "starts for you" switches lock so they can't change the wrong account, and Clean warns that the caches it finds are that account's.
+- Fixes: App updates no longer says "All up to date" when winget fails, and the speed test no longer reports a busy server as a slow connection.
+
 ## Getting the exe
 Every push to `main` builds `Telemetry.exe` on GitHub Actions and puts it on the **Latest build** release (Releases on the repo page). Pushing a tag like `v0.1.0` makes a versioned release too.
 
@@ -62,5 +68,5 @@ The exe asks for admin when it opens, because cleaning system caches and reading
 - v0.2 Space map and Uninstaller. Done.
 - v0.3 Startup apps and processes, app updates via winget, speed test, drive benchmark. Done.
 - v0.4 Sensors and a health score, NVIDIA shader cache cap, privacy toggles. Done.
-- Fast Space map scan straight from the NTFS Master File Table. Done.
+- v0.5 Fast Space map scan straight from the NTFS Master File Table, live speed test, shared PC safety. Done.
 - Later: exact CPU temperature (needs a signed hardware driver, so it's a bigger decision)
