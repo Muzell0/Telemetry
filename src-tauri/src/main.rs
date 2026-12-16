@@ -3,6 +3,7 @@
 mod battery;
 mod bench;
 mod boot;
+mod security;
 mod clean;
 mod dupes;
 mod mft;
@@ -51,6 +52,7 @@ fn main() {
             problems::problems,
             battery::battery,
             boot::boot_times,
+            security::security,
             dupes::dupes_scan,
             dupes::dupes_cancel,
             power::power_plans,

@@ -184,6 +184,7 @@ const OPENABLE: &[(&str, &str, &[&str])] = &[
     ("windowsupdate", "explorer.exe", &["ms-settings:windowsupdate"]),
     ("restore", "rstrui.exe", &[]),
     ("protection", "SystemPropertiesProtection.exe", &[]),
+    ("security", "explorer.exe", &["windowsdefender:"]),
 ];
 
 #[tauri::command]

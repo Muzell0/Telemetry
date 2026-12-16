@@ -935,6 +935,7 @@ function demo(cmd, args = {}) {
   if (cmd === "account_check") return wait(true, 50);
   if (cmd === "hibernation") return wait({ ...DEMO_HIB }, 200);
   if (cmd === "hibernation_set") { DEMO_HIB.on = args.on; DEMO_HIB.size = args.on ? 12.8 * DGB : 0; return wait({ ...DEMO_HIB }, 500); }
+  if (cmd === "security") { const n = Date.now() / 1000; return wait({ antivirus: [{ name: "Windows Defender", on: true, outdated: false }], defender_realtime: true, defs_updated: n - 3600 * 5, last_scan: n - 86400 * 2, firewall: [["Domain", true], ["Private", true], ["Public", true]] }, 500); }
   if (cmd === "boot_times") { const n = Date.now() / 1000; return wait([41200, 38900, 52300, 44100, 39800, 47600].map((ms, i) => ({ when: n - i * 2 * 86400, ms, after_ms: Math.round(ms * 0.42) })), 400); }
   if (cmd === "dupes_scan") return wait({ files_checked: 48211, cancelled: false, wasted: 15.5 * DGB, groups: [
     { size: 11.8 * DGB, wasted: 11.8 * DGB, paths: ["C:\\Users\\you\\Downloads\\photos-backup.zip", "D:\\Backups\\photos-backup.zip"] },
@@ -956,7 +957,7 @@ function demo(cmd, args = {}) {
     shutdowns: [n - 12 * 86400], hardware: 0, hardware_last: 0,
     apps: [{ app: "RobloxPlayerBeta.exe", crashes: 4, hangs: 1, last: n - 86400 }, { app: "Discord.exe", crashes: 0, hangs: 2, last: n - 6 * 86400 }, { app: "explorer.exe", crashes: 1, hangs: 0, last: n - 20 * 86400 }] }, 900); }
   // Add #update to the address to preview the update banner.
-  if (cmd === "app_update_check") return wait({ current: "0.6.7", latest: location.hash.includes("update") ? "0.6.8" : null }, 100);
+  if (cmd === "app_update_check") return wait({ current: "0.6.8", latest: location.hash.includes("update") ? "0.6.9" : null }, 100);
   if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
@@ -1524,7 +1525,7 @@ function demoSensors() {
 let ovData = null;
 async function healthChecks() {
   const out = [];
-  const [ov, ds, sp, st, pb, win, bat] = await Promise.all([
+  const [ov, ds, sp, st, pb, win, bat, sec] = await Promise.all([
     ovData ? Promise.resolve(ovData) : call("overview"),
     getDrives().catch(() => null),
     getSpecs().catch(() => null),
@@ -1532,7 +1533,15 @@ async function healthChecks() {
     problemsData ? Promise.resolve(problemsData) : call("problems").then((x) => (problemsData = x)).catch(() => null),
     getWin().catch(() => null),
     getBattery().catch(() => null),
+    getSec().catch(() => null),
   ]);
+  if (sec?.antivirus?.length) {
+    const on = sec.antivirus.filter((a) => a.on);
+    const defsDays = sec.defs_updated ? (Date.now() / 1000 - sec.defs_updated) / 86400 : 0;
+    if (!on.length) out.push([15, "No antivirus is running", "Turn on Microsoft Defender in Windows Security.", "windows"]);
+    else if (on.some((a) => a.outdated) || defsDays > 7) out.push([4, "Your antivirus is out of date", "Its virus list needs an update. Windows Update usually handles it.", "windows"]);
+  }
+  if (sec?.firewall?.some(([, v]) => !v)) out.push([5, "Your firewall is partly off", "Turn it back on in Windows Security.", "windows"]);
   if (win?.last_ok) {
     const d = Math.floor((Date.now() / 1000 - win.last_ok.when) / 86400);
     if (d > 70) out.push([10, `Windows hasn't updated in ${d} days`, "Missing updates leave security holes open.", "windows"]);
@@ -1621,10 +1630,12 @@ async function renderHealth() {
 /* ---------- windows: updates and restore points ---------- */
 let winData = null, winP = null;
 const getWin = () => (winP ??= call("win_status").then((x) => (winData = x)));
+let secData = null, secP = null;
+const getSec = () => (secP ??= call("security").then((x) => (secData = x)));
 async function loadWin() {
   $("#ws-body").innerHTML = '<div class="card muted">Checking Windows...</div>';
-  winP = null;
-  try { await getWin(); } catch (e) { toast(String(e)); }
+  winP = null; secP = null;
+  try { await Promise.all([getWin(), getSec().catch(() => null)]); } catch (e) { toast(String(e)); }
   renderWin();
   renderHealth();
 }
@@ -1653,9 +1664,30 @@ function renderWin() {
       ${on === false ? '<button class="btn primary" id="ws-enable">Turn on System Protection</button>' : '<button class="btn primary" id="ws-make">Make a restore point</button>'}
       <button class="btn ghost" data-openwin="restore">Go back to a restore point</button>
     </div></div>`;
-  $("#ws-body").innerHTML = upd + rp;
+  $("#ws-body").innerHTML = upd + secCard() + rp;
   $("#ws-make")?.addEventListener("click", makeRestorePoint);
   $("#ws-enable")?.addEventListener("click", enableRestore);
+}
+function secCard() {
+  const s = secData;
+  if (!s) return "";
+  const on = s.antivirus.filter((a) => a.on);
+  const now = Date.now() / 1000;
+  const defsDays = s.defs_updated ? Math.floor((now - s.defs_updated) / 86400) : null;
+  const fwOff = s.firewall.filter(([, v]) => !v).map(([n]) => n);
+  const [cls, title] = !s.antivirus.length ? ["warn", "Couldn't read your antivirus"] : !on.length ? ["bad", "No antivirus is running"] : on.some((a) => a.outdated) || defsDays > 7 ? ["warn", "Your antivirus is out of date"] : fwOff.length ? ["warn", "Your firewall is partly off"] : ["good", "You're protected"];
+  const rows = [];
+  if (s.antivirus.length) rows.push(["Antivirus", on.length ? on.map((a) => esc(a.name)).join(", ") : `${esc(s.antivirus[0].name)} (off)`]);
+  if (defsDays != null) rows.push(["Virus definitions", defsDays <= 0 ? "Updated today" : `Updated ${ago(s.defs_updated)}`]);
+  if (s.last_scan) rows.push(["Last scan", ago(s.last_scan).replace(/^./, (c) => c.toUpperCase())]);
+  if (s.firewall.length) rows.push(["Firewall", fwOff.length ? `Off for ${fwOff.map(esc).join(", ")} networks` : "On"]);
+  const why = !on.length && s.antivirus.length ? '<div class="note">Turn on Microsoft Defender in Windows Security. It\'s free, built in and good enough for most people.</div>'
+    : fwOff.includes("Public") ? '<div class="note">The firewall is off for public networks, like cafe or hotel Wi-Fi. Turn it back on in Windows Security.</div>' : "";
+  return `<div class="card"><div class="card-title">Security</div>
+    <div class="cta-title ${cls}">${esc(title)}</div>
+    <div style="margin-top:6px">${rows.map(([k, v]) => `<div class="pb-row"><div class="muted">${k}</div><div>${v}</div></div>`).join("")}</div>
+    ${why}
+    <div class="ws-actions"><button class="btn ghost" data-openwin="security">Open Windows Security</button></div></div>`;
 }
 async function makeRestorePoint() {
   const b = $("#ws-make");
