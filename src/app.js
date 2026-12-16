@@ -698,6 +698,95 @@ async function showLeftovers(id) {
 
 /* ---------- startup apps ---------- */
 let startupItems = [];
+/* Plain-English guide to common startup apps: what each is, and what turning it off does.
+   Verdicts: "safe" (fine to turn off), "maybe" (turn off if you don't use it), "keep" (best left on).
+   Matched against the entry's name, program file and publisher, first match wins. */
+const STARTUP_GUIDE = [
+  // Windows and security
+  [["securityhealth"], "keep", "The Windows Security icon by the clock.", "Your antivirus keeps running, but you lose the icon that warns you when something needs attention."],
+  [["mbamtray", "malwarebytes", "avast", "avg", "norton", "mcafee", "bitdefender", "kaspersky", "eset", "avira", "sophos", "webroot"], "keep", "Your antivirus or security app.", "It may stop protecting you, or stop warning you, until you open it. Leave it on."],
+  [["onedrive standalone update", "onedrivestandaloneupdater"], "maybe", "Keeps OneDrive up to date.", "Fine if you don't use OneDrive. If you do, it just won't update itself as often."],
+  [["onedrive"], "maybe", "OneDrive, Microsoft's cloud storage.", "Your files stop syncing to the cloud until you open OneDrive. Leave it on if you use it for backups."],
+  [["microsoftedgeautolaunch", "msedge"], "safe", "Starts Edge in the background so it opens faster.", "Nothing breaks. Edge just takes a second longer the first time you open it."],
+  [["microsoftedgeupdate", "edgeupdate"], "keep", "Keeps Microsoft Edge up to date.", "Edge stops getting security fixes on its own. Best left on."],
+  [["googleupdate", "googleupdater", "google update"], "keep", "Keeps Google Chrome up to date.", "Chrome stops getting security fixes on its own. Best left on."],
+  [["ms-teams", "teams"], "safe", "Microsoft Teams chat.", "You won't get Teams messages or calls until you open it."],
+  [["skype"], "safe", "Skype calls and chat.", "You won't get Skype calls or messages until you open it."],
+  [["phoneexperiencehost", "phone link", "yourphone"], "safe", "Phone Link, which connects your phone to the PC.", "Phone texts and notifications won't show on the PC until you open Phone Link."],
+  [["cortana"], "safe", "Cortana, the old Windows assistant.", "Nothing you'll miss."],
+  [["ctfmon"], "keep", "Part of Windows that handles typing and other languages.", "Typing in some apps or switching keyboard languages can stop working."],
+  // Drivers and hardware
+  [["rtkaudu", "rtkngui", "realtek"], "keep", "Part of your Realtek sound driver.", "Sound usually keeps working, but plugging in headphones may stop switching over and audio settings may vanish."],
+  [["nahimic", "wavessvc", "maxxaudio", "dolby", "dts"], "maybe", "Sound effects software for your speakers or headset.", "Sound keeps working, but without the extra effects or virtual surround."],
+  [["synaptics", "elan", "syntp", "etdctrl"], "keep", "Your laptop touchpad driver.", "Touchpad gestures like two finger scrolling can stop working."],
+  [["nvidia app", "nvcontainer", "nvbackend", "nvidia share", "nvidia geforce", "nvtray"], "maybe", "The NVIDIA App or overlay.", "Your graphics driver keeps working. You lose the overlay, Instant Replay clip recording and driver update alerts until you open it."],
+  [["radeonsoftware", "amd software", "cncmd", "amdrsserv"], "maybe", "AMD Software for your graphics card.", "Your graphics driver keeps working. You lose the overlay, clip recording and update alerts until you open it."],
+  [["igcctray", "igfx", "intel graphics", "intel(r) graphics"], "safe", "Intel graphics settings icon.", "Graphics keep working. Only the tray shortcut goes away."],
+  [["intel driver & support", "dsatray", "intel driver and support"], "safe", "Intel's driver update helper.", "It stops checking for Intel driver updates. Windows Update still brings the important ones."],
+  [["lghub", "logitech g hub", "logi options", "logioptionsplus", "lcore"], "maybe", "Logitech software for your mouse, keyboard or headset.", "The device keeps working, but custom buttons, DPI, macros and lighting may reset until you open it."],
+  [["razer", "synapse"], "maybe", "Razer Synapse, for your Razer gear.", "The device keeps working, but custom buttons, DPI, macros and lighting may reset until you open it."],
+  [["icue", "corsair"], "maybe", "Corsair iCUE, for your Corsair gear and fans.", "Lighting and custom fan curves may reset until you open it. If iCUE controls your cooler pump or fans, leave it on."],
+  [["steelseries", "steelseriesgg", "steelseriesengine"], "maybe", "SteelSeries GG, for your SteelSeries gear.", "The device keeps working, but custom settings and lighting may reset until you open it."],
+  [["armoury", "armourycrate", "asus"], "maybe", "ASUS Armoury Crate, for your motherboard, laptop or lighting.", "Lighting and some fan or performance settings may reset until you open it."],
+  [["msi center", "dragon center", "mystic light"], "maybe", "MSI Center, for your MSI board or laptop.", "Lighting and some fan or performance settings may reset until you open it."],
+  [["wallpaper32", "wallpaper64", "wallpaper engine", "lively"], "maybe", "Animated wallpaper.", "Your desktop shows a still picture until you open it."],
+  [["elgato", "streamdeck", "stream deck"], "maybe", "Elgato software for the Stream Deck or capture card.", "Stream Deck buttons won't work until you open it."],
+  // Gaming
+  [["steam"], "safe", "Steam, the game store and launcher.", "Steam opens when you open it. Games only update while Steam is open, so updates may wait until you launch it."],
+  [["epicgameslauncher", "epic games"], "safe", "The Epic Games launcher.", "It opens when you start an Epic game. Updates wait until then."],
+  [["battle.net", "battlenet"], "safe", "The Battle.net launcher.", "It opens when you open it. Updates wait until then."],
+  [["eadesktop", "ea app", "origin"], "safe", "The EA app launcher.", "It opens when you start an EA game. Updates wait until then."],
+  [["upc", "ubisoft"], "safe", "Ubisoft Connect launcher.", "It opens when you start a Ubisoft game."],
+  [["galaxyclient", "gog galaxy"], "safe", "GOG Galaxy launcher.", "It opens when you open it."],
+  [["vgtray", "vanguard"], "keep", "Riot Vanguard, the anti-cheat for Valorant and League.", "If you play those games, leave it on, or the game will ask you to restart before you can play."],
+  [["riotclient", "riot client"], "safe", "The Riot Games launcher.", "It opens when you start a Riot game."],
+  [["medal"], "safe", "Medal clip recorder.", "It won't record clips until you open it."],
+  [["overwolf", "outplayed"], "safe", "Overwolf game overlays and clip apps.", "Overlays and auto clipping won't run until you open it."],
+  [["xboxapp", "gamebar", "xbox"], "safe", "The Xbox app.", "Nothing breaks. Game Bar (Win + G) still works."],
+  [["parsec"], "maybe", "Parsec remote play.", "You can't connect to this PC from elsewhere until you open it."],
+  // Chat, music and everyday apps
+  [["discord"], "safe", "Discord chat.", "You won't get messages or calls until you open it."],
+  [["spotify"], "safe", "Spotify music.", "Nothing breaks. It opens when you open it."],
+  [["whatsapp", "telegram", "signal", "messenger", "slack"], "safe", "A chat app.", "You won't get messages until you open it."],
+  [["zoom"], "safe", "Zoom meetings.", "Meeting links still open Zoom when you click them."],
+  [["dropbox", "googledrivefs", "google drive", "icloud", "box drive", "megasync"], "maybe", "Cloud storage sync.", "Your files stop syncing until you open it. Leave it on if you use it for backups."],
+  [["creative cloud", "adobe desktop service", "ccxprocess", "adobegcinvoker", "adobearm", "acrobat"], "safe", "Adobe background helpers.", "Adobe apps still work. They check for updates and sign in when you open them instead."],
+  [["itunes", "ituneshelper"], "safe", "iTunes helper for iPhones.", "iTunes opens when you open it instead of when you plug in a phone."],
+  [["jusched", "java update"], "safe", "Java update checker.", "Java stops checking for updates on its own."],
+  [["teamviewer", "anydesk", "rustdesk"], "maybe", "Remote desktop app.", "Nobody can connect to this PC remotely until you open it. Good for safety if you don't use it."],
+  [["sharex", "greenshot", "lightshot", "snagit"], "maybe", "Screenshot tool.", "Its screenshot shortcut won't work until you open it."],
+  [["powertoys", "everything", "flow launcher", "autohotkey"], "maybe", "A helper tool with shortcuts.", "Its shortcuts won't work until you open it."],
+  [["1password", "bitwarden", "lastpass", "dashlane", "keepass"], "maybe", "Your password manager.", "It won't fill passwords until you open it. The browser extension may still work."],
+  [["docker"], "safe", "Docker Desktop.", "It starts when you open it. Only matters for coding."],
+  [["opera", "brave", "vivaldi", "browser assistant"], "safe", "A browser helper or updater.", "The browser still works and updates when you open it."],
+  [["qbittorrent", "utorrent", "bittorrent"], "safe", "Torrent app.", "Downloads pause until you open it."],
+  [["hp support", "hpsa", "dell", "supportassist", "lenovo vantage", "myasus"], "safe", "Your PC maker's support app.", "It stops checking for updates and offers on its own. Windows Update still brings drivers."],
+];
+
+const SOURCE_HELP = {
+  "Starts for you": "Only when you sign in",
+  "Starts for everyone": "For every account on this PC",
+  "Your Startup folder": "A shortcut in your Startup folder",
+  "Everyone's Startup folder": "A shortcut every account gets",
+  "Scheduled task at sign in": "Runs when you sign in",
+};
+
+function startupAdvice(it) {
+  const exe = (it.path || "").split(/[\\/]/).pop().replace(/\.exe$/i, "");
+  const hay = `${it.name} ${exe} ${it.description} ${it.publisher}`.toLowerCase();
+  // Short keys must be a whole word, so "eset" doesn't match "reset".
+  const has = (k) => k.length > 6 || /\s/.test(k) ? hay.includes(k) : new RegExp(`(^|[^a-z0-9])${k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z0-9]|$)`).test(hay);
+  for (const [keys, verdict, what, off] of STARTUP_GUIDE) {
+    if (keys.some(has)) return { verdict, what, off };
+  }
+  const path = (it.path || it.command || "").toLowerCase();
+  if (/update|updater/.test(hay)) return { verdict: "maybe", what: "Keeps an app up to date.", off: "The app stops updating itself. Fine for most apps, but keep it on for browsers and security apps." };
+  if (path.includes("\\driverstore\\") || path.includes("\\windows\\")) return { verdict: "keep", what: "Part of Windows or a hardware driver.", off: "Something on your PC may stop working right. Leave it on unless you know what it is." };
+  if (/microsoft/.test(hay)) return { verdict: "maybe", what: "A Microsoft app.", off: "That app won't run in the background. Turn it off if you don't use it." };
+  return { verdict: "maybe", what: "Telemetry doesn't know this one yet.", off: "It's safe to try: nothing is removed. If something you use stops working, turn it back on." };
+}
+const VERDICT = { safe: ["good", "Safe to turn off"], maybe: ["warn", "Your call"], keep: ["muted", "Best left on"] };
+
 let startupP = null;
 const getStartup = () => (startupP ??= call("startup_list").then((x) => (startupItems = x || [])));
 
@@ -717,10 +806,13 @@ function renderStartup() {
   $("#st-list").innerHTML = list.map((it) => {
     const sub = [it.publisher, it.description && it.description !== it.name ? it.description : ""].filter(Boolean).join(" · ") || "Unknown publisher";
     const reveal = it.path ? `<button class="btn ghost small" data-reveal="${esc(it.path)}">Open in Explorer</button>` : "";
+    const a = startupAdvice(it);
+    const [cls, label] = VERDICT[a.verdict];
     return `<div class="st-row ${it.enabled ? "" : "off"}">
       <div class="pname"><div class="pn" title="${esc(it.name)}">${esc(it.name)}</div><div class="muted small" title="${esc(it.command)}">${esc(sub)}</div></div>
-      <div class="muted small">${esc(it.source)}</div>
+      <div class="small"><div class="muted">${esc(it.source)}</div><div class="st-src muted">${esc(SOURCE_HELP[it.source] || "")}</div></div>
       <div class="st-act">${reveal}<span class="st-state muted">${it.enabled ? "On" : "Off"}</span><input type="checkbox" class="tog" data-st="${esc(it.id)}" ${it.enabled ? "checked" : ""} title="${it.enabled ? "Turn off" : "Turn on"}" /></div>
+      <div class="st-advice"><span class="st-pill ${cls}">${label}</span><span><b>${esc(a.what)}</b> <span class="muted">If you turn it off: ${esc(a.off)}</span></span></div>
     </div>`;
   }).join("") || '<div class="muted un-empty">No startup apps found. Nice and clean.</div>';
 }
@@ -730,6 +822,11 @@ document.addEventListener("change", async (e) => {
   if (!t) return;
   const it = startupItems.find((x) => x.id === t.dataset.st);
   const want = t.checked;
+  const a = startupAdvice(it);
+  if (!want && a.verdict === "keep") {
+    const ok = await confirmBox(`Turn off ${it.name}?`, `${esc(a.what)} If you turn it off: ${esc(a.off)}<br><br>You can turn it back on here any time.`, "Turn off");
+    if (!ok) { t.checked = true; return; }
+  }
   t.disabled = true;
   try {
     it.enabled = await call("startup_set", { id: it.id, on: want });
@@ -808,7 +905,7 @@ function demo(cmd, args = {}) {
   if (cmd === "privacy_list") return wait(DEMO_PRIVACY.map((x) => ({ ...x })), 200);
   if (cmd === "account_check") return wait(true, 50);
   // Add #update to the address to preview the update banner.
-  if (cmd === "app_update_check") return wait({ current: "0.5.1", latest: location.hash.includes("update") ? "0.5.2" : null }, 100);
+  if (cmd === "app_update_check") return wait({ current: "0.5.2", latest: location.hash.includes("update") ? "0.5.3" : null }, 100);
   if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);

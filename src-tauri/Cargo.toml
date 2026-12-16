@@ -1,6 +1,6 @@
 [package]
 name = "telemetry"
-version = "0.5.1"
+version = "0.5.2"
 description = "Telemetry: PC health, cleanup and drive monitoring"
 authors = ["Muzell0"]
 edition = "2021"
