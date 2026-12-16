@@ -967,7 +967,7 @@ function demo(cmd, args = {}) {
     shutdowns: [n - 12 * 86400], hardware: 0, hardware_last: 0,
     apps: [{ app: "RobloxPlayerBeta.exe", crashes: 4, hangs: 1, last: n - 86400 }, { app: "Discord.exe", crashes: 0, hangs: 2, last: n - 6 * 86400 }, { app: "explorer.exe", crashes: 1, hangs: 0, last: n - 20 * 86400 }] }, 900); }
   // Add #update to the address to preview the update banner.
-  if (cmd === "app_update_check") return wait({ current: "0.7.1", latest: location.hash.includes("update") ? "0.7.2" : null }, 100);
+  if (cmd === "app_update_check") return wait({ current: "0.7.2", latest: location.hash.includes("update") ? "0.7.3" : null }, 100);
   if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
@@ -1626,6 +1626,7 @@ async function healthChecks() {
 }
 
 let healthBusy = false;
+let lastHealth = null;
 async function renderHealth() {
   if (healthBusy) { renderHealth.again = true; return; }
   healthBusy = true;
@@ -1633,6 +1634,7 @@ async function renderHealth() {
     const checks = await healthChecks();
     const score = Math.max(0, 100 - checks.reduce((a, c) => a + c[0], 0));
     const [label, cls] = score >= 90 ? ["Great shape", "good"] : score >= 75 ? ["Good, with a few things to fix", "good"] : score >= 50 ? ["Needs a tune up", "warn"] : ["Needs attention", "bad"];
+    lastHealth = { score, label, checks };
     const color = { good: "var(--good)", warn: "var(--warn)", bad: "var(--bad)" }[cls];
     const C = 2 * Math.PI * 54;
     $("#hs-ring").innerHTML = `<svg viewBox="0 0 132 132"><circle class="bg" cx="66" cy="66" r="54" fill="none" stroke-width="12" /><circle class="fg" cx="66" cy="66" r="54" fill="none" stroke-width="12" stroke-linecap="round" stroke="${color}" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - score / 100)}" /></svg><div class="hs-num"><b>${score}</b><span class="muted small">of 100</span></div>`;
@@ -1645,6 +1647,53 @@ async function renderHealth() {
     if (renderHealth.again) { renderHealth.again = false; renderHealth(); }
   }
 }
+
+/* ---------- copy a report for whoever helps you ---------- */
+async function buildReport() {
+  if (!lastHealth) await renderHealth();
+  if (!specsText) await renderSpecs().catch(() => {});
+  const [ov, ds, win, sec] = await Promise.all([
+    ovData ? Promise.resolve(ovData) : call("overview").catch(() => null),
+    getDrives().catch(() => null),
+    getWin().catch(() => null),
+    getSec().catch(() => null),
+  ]);
+  const pb = problemsData;
+  const L = [];
+  L.push(`Telemetry report (v${$("#app-ver")?.textContent?.replace(/^v/, "") || "?"}), ${new Date().toLocaleString()}`);
+  if (lastHealth) {
+    L.push("", `Health score: ${lastHealth.score}/100, ${lastHealth.label}`);
+    lastHealth.checks.forEach(([pts, t, d]) => L.push(`  -${pts} ${t}. ${d}`));
+  }
+  if (specsText) L.push("", "Specs:", ...specsText.split("\n").map((x) => "  " + x));
+  if (ov?.drives?.length) L.push("", "Space:", ...ov.drives.map((d) => `  ${d.letter} ${fmt(d.free)} free of ${fmt(d.total)}`));
+  if (Array.isArray(ds) && ds.length) L.push("", "Drive health:", ...ds.map((d) => `  ${d.name} (${[d.media, d.bus].filter(Boolean).join(" ")}): ${d.health}${d.wear != null ? `, ${100 - d.wear}% life left` : ""}${d.temp ? `, ${d.temp} C` : ""}${(d.readErrors || 0) + (d.writeErrors || 0) ? `, ${(d.readErrors || 0) + (d.writeErrors || 0)} read/write errors` : ""}`));
+  if (pb?.read) {
+    L.push("", `Problems in the last ${pb.days} days:`);
+    L.push(`  Blue screens: ${pb.blue_screens.length}${pb.blue_screens.length ? " (" + pb.blue_screens.slice(0, 5).map((b) => `${b.name || b.code} ${when(b.when)}`).join("; ") + ")" : ""}`);
+    L.push(`  Sudden shutdowns: ${pb.shutdowns.length}`, `  Hardware errors: ${pb.hardware}`);
+    pb.apps.slice(0, 5).forEach((a) => L.push(`  ${a.app}: ${a.crashes} crashes, ${a.hangs} hangs`));
+  }
+  if (win) {
+    L.push("", "Windows:");
+    if (win.last_ok) L.push(`  Last update ${ago(win.last_ok.when)}: ${win.last_ok.title}`);
+    if (win.restart_pending) L.push("  A restart is waiting to finish updates");
+    if (win.failed.length) L.push(`  ${win.failed.length} failed updates recently`);
+    L.push(`  Restore points: ${win.restore_points.length}${win.protection_on === false ? " (System Protection is off)" : ""}`);
+  }
+  if (sec?.antivirus?.length) {
+    const on = sec.antivirus.filter((a) => a.on).map((a) => a.name);
+    L.push(`  Antivirus: ${on.length ? on.join(", ") : "none running"}${sec.firewall.some(([, v]) => !v) ? ", firewall partly off" : ""}`);
+  }
+  return L.join("\n");
+}
+$("#hs-copy").onclick = async () => {
+  const b = $("#hs-copy");
+  b.disabled = true; b.textContent = "Putting it together...";
+  try { await navigator.clipboard.writeText(await buildReport()); toast("Report copied. Paste it into a message."); }
+  catch { toast("Could not copy"); }
+  b.disabled = false; b.textContent = "Copy report for help";
+};
 
 /* ---------- windows: updates and restore points ---------- */
 let winData = null, winP = null;
