@@ -993,6 +993,7 @@ document.addEventListener("change", async (e) => {
 
 
 /* ---------- demo data for browser preview ---------- */
+const DEMO_WEEKLY = { on: true, day: "Sunday", hour: 19, last: { at: Math.floor(Date.now() / 1000) - 86400 * 3, bytes: 2.4e9, items: 14 }, locked: false };
 function demo(cmd, args = {}) {
   const GB = 1024 ** 3, MB = 1024 ** 2;
   const wait = (v, ms = 400) => new Promise((r) => setTimeout(() => r(v), ms));
@@ -1057,6 +1058,9 @@ function demo(cmd, args = {}) {
   if (cmd === "sensors") return wait(demoSensors(), 120);
   if (cmd === "privacy_list") return wait(DEMO_PRIVACY.map((x) => ({ ...x })), 200);
   if (cmd === "account_check") return wait(true, 50);
+  if (cmd === "weekly_status") return wait({ ...DEMO_WEEKLY }, 150);
+  if (cmd === "weekly_set") { Object.assign(DEMO_WEEKLY, args.req); return wait({ ...DEMO_WEEKLY }, 400); }
+  if (cmd === "weekly_launch_page") return wait(null, 50);
   if (cmd === "gaming_list") return wait(DEMO_GAMING.map((x) => ({ ...x })), 200);
   if (cmd === "gaming_set") { DEMO_GAMING.find((x) => x.id === args.id).on = args.on; return wait(args.on, 150); }
   if (cmd === "old_downloads") { const n = Date.now() / 1000; return wait({ folder: "C:\\Users\\you\\Downloads", total: 14.2 * DGB, files: [
@@ -1092,7 +1096,7 @@ function demo(cmd, args = {}) {
     shutdowns: [n - 12 * 86400], hardware: 0, hardware_last: 0,
     apps: [{ app: "RobloxPlayerBeta.exe", crashes: 4, hangs: 1, last: n - 86400 }, { app: "Discord.exe", crashes: 0, hangs: 2, last: n - 6 * 86400 }, { app: "explorer.exe", crashes: 1, hangs: 0, last: n - 20 * 86400 }] }, 900); }
   // Add #update to the address to preview the update banner.
-  if (cmd === "app_update_check") return wait({ current: "0.8.2", latest: location.hash.includes("update") ? "0.8.3" : null }, 100);
+  if (cmd === "app_update_check") return wait({ current: "0.9.0", latest: location.hash.includes("update") ? "0.9.1" : null }, 100);
   if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
@@ -2314,7 +2318,43 @@ $("#upd-btn").onclick = installAppUpdate;
 document.addEventListener("click", (e) => { if (e.target.closest("[data-update]")) installAppUpdate(); });
 
 /* ---------- settings page ---------- */
+/* weekly junk check (on the Settings page) */
+const WK_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+let weekly = null;
+const hourName = (h) => `${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`;
+async function loadWeekly() {
+  checkAccount();
+  $("#wk-day").innerHTML = WK_DAYS.map((d) => `<option value="${d}">${d}</option>`).join("");
+  $("#wk-hour").innerHTML = Array.from({ length: 24 }, (_, h) => `<option value="${h}">${hourName(h)}</option>`).join("");
+  try { weekly = await call("weekly_status"); } catch (e) { weekly = null; toast(String(e)); }
+  renderWeekly();
+}
+function renderWeekly() {
+  const w = weekly;
+  $("#wk-on").disabled = !w || w.locked;
+  $("#wk-on").checked = !!(w && w.on);
+  $("#wk-day").value = w ? w.day : "Sunday";
+  $("#wk-hour").value = String(w ? w.hour : 19);
+  $("#wk-day").disabled = $("#wk-hour").disabled = !w || w.locked || !w.on;
+  const l = w && w.last;
+  $("#wk-last").textContent = !w ? "Couldn't read the weekly check." : l
+    ? `Last check: ${new Date(l.at * 1000).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}, found ${fmt(l.bytes)} of junk.`
+    : w.on ? "No check has run yet." : "";
+}
+async function setWeekly(on) {
+  const req = { on, day: $("#wk-day").value, hour: +$("#wk-hour").value };
+  $("#wk-on").disabled = true;
+  try {
+    weekly = await call("weekly_set", { req });
+    toast(on ? `Weekly check on: ${req.day}s at ${hourName(req.hour)}` : "Weekly check off");
+  } catch (e) { toast(String(e)); }
+  renderWeekly();
+}
+$("#wk-on").onchange = (e) => setWeekly(e.target.checked);
+$("#wk-day").onchange = $("#wk-hour").onchange = () => { if (weekly && weekly.on) setWeekly(true); };
+
 function renderSettings() {
+  loadWeekly();
   $("#set-simple").checked = settings.simple;
   $("#set-units").value = settings.units;
   $("#set-autoupd").checked = settings.autoUpdate;
@@ -2365,4 +2405,6 @@ $("#set-reset").onclick = async () => {
 renderNav();
 renderOverview();
 go(DEMO && location.hash.startsWith("#page=") ? location.hash.slice(6) : settings.start);
+// Opened from the weekly check's "open Telemetry?" question: show the Clean page.
+call("weekly_launch_page").then((p) => { if (p) go(p); }).catch(() => {});
 if (settings.autoUpdate) setTimeout(checkAppUpdate, DEMO ? 300 : 4000);

@@ -27,10 +27,14 @@ mod uninstall;
 mod updater;
 mod updates;
 mod util;
+mod weekly;
 mod winsys;
 
 fn main() {
     updater::cleanup();
+    if std::env::args().any(|a| a == weekly::ARG) && !weekly::run_check() {
+        return;
+    }
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             sys::overview,
@@ -88,7 +92,10 @@ fn main() {
             nvidia::nv_cache_set,
             privacy::privacy_list,
             privacy::privacy_set,
-            util::account_check
+            util::account_check,
+            weekly::weekly_status,
+            weekly::weekly_set,
+            weekly::weekly_launch_page
         ])
         .run(tauri::generate_context!())
         .expect("error while running Telemetry");
