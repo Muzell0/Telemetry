@@ -380,7 +380,7 @@ input[type=checkbox].tog:disabled { opacity: 0.5; cursor: wait; }
 .pw-plan .radio { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--muted); flex: none; }
 .pw-plan.on .radio { border-color: var(--accent); background: radial-gradient(var(--accent) 45%, transparent 50%); }
 .dp-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
-#dp-card { margin-top: 16px; }
+#dp-card, #od-card { margin-top: 16px; }
 .dp-group { padding: 12px 0; border-bottom: 1px solid rgba(35, 40, 56, 0.6); }
 .dp-group:last-child { border-bottom: 0; }
 .dp-path { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 4px 0; }

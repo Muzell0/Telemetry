@@ -30,6 +30,7 @@ Angelo's Windows PC health app (Tauri v2: Rust backend, plain HTML/CSS/JS fronte
 - Gaming switches (`gaming.rs`): only the HKCU values in `switches()` (Settings' Gaming page values), ids from the UI, same-user check like privacy. Mouse acceleration only via SPI_SETMOUSE to (6,10,1) or (0,0,0).
 - Screens (`display.rs`) only read display modes (EnumDisplaySettingsW). Never call ChangeDisplaySettings; the UI opens Windows' advanced display settings instead.
 - Security (`security.rs`) only reads Security Center, Defender status and firewall profiles. It never turns anything on or off; the UI only opens Windows Security (`OPENABLE` id `security`).
+- Old downloads (`downloads.rs`) only lists big, old files in Downloads (no links followed); never deletes or moves.
 - Duplicates (`dupes.rs`) only reads and lists; it never deletes or moves files. It searches the profile (minus AppData) and non-system drives, and skips `SKIP` folders (Windows, programs, game libraries) where identical files are needed.
 - You can type-check the Rust for Windows from Linux with `rustup target add x86_64-pc-windows-msvc` then `cargo check --target x86_64-pc-windows-msvc` in `src-tauri` (no linking, so CI is still the real build).
 - Builds happen on GitHub Actions (`windows-latest`); this repo can't be compiled for Windows from Linux sessions. Push and read the Actions log to check compile errors (`gh run list`, `gh run view --log-failed`).

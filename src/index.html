@@ -16,7 +16,7 @@
       </div>
     </div>
     <nav id="nav"></nav>
-    <div class="sidebar-foot"><button class="btn primary small hidden" id="upd-btn"></button><span id="app-ver">v0.8.0</span></div>
+    <div class="sidebar-foot"><button class="btn primary small hidden" id="upd-btn"></button><span id="app-ver">v0.8.1</span></div>
   </aside>
 
   <main>
@@ -165,6 +165,16 @@
           <button class="btn primary" id="dp-go">Find duplicates</button>
         </div>
         <div id="dp-body"></div>
+      </div>
+      <div id="od-card" class="card">
+        <div class="row-between dp-head">
+          <div>
+            <div class="card-title">Old downloads</div>
+            <div class="muted small">Big files (50 MB or more) in your Downloads folder that haven't changed in 2 months or more. Old installers and zips are usually safe to delete once the program is installed. Telemetry only lists them.</div>
+          </div>
+          <button class="btn primary" id="od-go">Look</button>
+        </div>
+        <div id="od-body"></div>
       </div>
 
       <div id="sp-scanning" class="card empty hidden">

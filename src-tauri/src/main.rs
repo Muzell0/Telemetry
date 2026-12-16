@@ -8,6 +8,7 @@ mod display;
 mod gaming;
 mod devices;
 mod wake;
+mod downloads;
 mod clean;
 mod dupes;
 mod mft;
@@ -60,6 +61,7 @@ fn main() {
             display::displays,
             devices::device_problems,
             wake::wake_info,
+            downloads::old_downloads,
             problems::memory_test,
             gaming::gaming_list,
             gaming::gaming_set,

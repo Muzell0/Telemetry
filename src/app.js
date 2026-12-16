@@ -141,6 +141,22 @@ let specsP, drivesP;
 const getSpecs = () => (specsP ??= call("specs"));
 const getDrives = () => (drivesP ??= call("drives"));
 
+/* ---------- old downloads (only lists) ---------- */
+const KIND_NOTE = { installer: "Installer", archive: "Zip or archive", "disk image": "Disk image", video: "Video", file: "File" };
+$("#od-go").onclick = async () => {
+  const b = $("#od-go");
+  b.disabled = true; b.textContent = "Looking...";
+  let r = null;
+  try { r = await call("old_downloads"); } catch (e) { toast(String(e)); }
+  b.disabled = false; b.textContent = "Look again";
+  if (!r) { $("#od-body").innerHTML = '<div class="muted" style="margin-top:10px">Couldn\'t find your Downloads folder.</div>'; return; }
+  if (!r.files.length) { $("#od-body").innerHTML = '<div class="muted" style="margin-top:10px">Nothing big and old in Downloads. Tidy.</div>'; return; }
+  $("#od-body").innerHTML = `<div class="cta-title" style="margin-top:12px">${fmt(r.total)} in ${r.files.length === 40 ? "40+" : r.files.length} old ${r.files.length === 1 ? "file" : "files"}</div>
+    <div class="muted small">In ${esc(r.folder)}. Biggest first.</div>
+    <div style="margin-top:8px">${r.files.map((f) => `<div class="pb-row"><div><div>${esc(f.name)}</div><div class="muted small">${KIND_NOTE[f.kind] || "File"} · ${fmt(f.size)} · last changed ${ago(f.modified)}</div></div>
+      <button class="btn ghost small" data-reveal="${esc(f.path)}">Open in Explorer</button></div>`).join("")}</div>`;
+};
+
 /* ---------- space trend: one free-space reading per drive per day, kept locally ---------- */
 const DAY_MS = 864e5;
 function spaceLog() {
@@ -486,6 +502,7 @@ const num = (n) => Number(n || 0).toLocaleString("en-US");
 function spaceShow(id) {
   ["#sp-start", "#sp-scanning", "#sp-results"].forEach((s) => $(s).classList.toggle("hidden", s !== id));
   $("#dp-card").classList.toggle("hidden", id !== "#sp-start");
+  $("#od-card").classList.toggle("hidden", id !== "#sp-start");
   $("#sp-new").classList.toggle("hidden", id !== "#sp-results");
 }
 
@@ -1042,6 +1059,11 @@ function demo(cmd, args = {}) {
   if (cmd === "account_check") return wait(true, 50);
   if (cmd === "gaming_list") return wait(DEMO_GAMING.map((x) => ({ ...x })), 200);
   if (cmd === "gaming_set") { DEMO_GAMING.find((x) => x.id === args.id).on = args.on; return wait(args.on, 150); }
+  if (cmd === "old_downloads") { const n = Date.now() / 1000; return wait({ folder: "C:\\Users\\you\\Downloads", total: 14.2 * DGB, files: [
+    { path: "C:\\Users\\you\\Downloads\\Win11_25H2_English_x64.iso", name: "Win11_25H2_English_x64.iso", size: 7.1 * DGB, modified: n - 200 * 86400, kind: "disk image" },
+    { path: "C:\\Users\\you\\Downloads\\Call of Duty clips.zip", name: "Call of Duty clips.zip", size: 4.4 * DGB, modified: n - 95 * 86400, kind: "archive" },
+    { path: "C:\\Users\\you\\Downloads\\Adobe_Premiere_Setup.exe", name: "Adobe_Premiere_Setup.exe", size: 2.2 * DGB, modified: n - 140 * 86400, kind: "installer" },
+    { path: "C:\\Users\\you\\Downloads\\SteamSetup.exe", name: "SteamSetup.exe", size: 0.5 * DGB, modified: n - 400 * 86400, kind: "installer" }] }, 900); }
   if (cmd === "wake_info") { const n = Date.now() / 1000; return wait({ wakes: [{ when: n - 3600 * 9, source: "Device -HID-compliant mouse" }, { when: Math.floor(n / 86400) * 86400 - 86400 + 3 * 3600, source: "Timer - Windows will execute 'NT TASK\\Microsoft\\Windows\\UpdateOrchestrator\\Reboot' scheduled task" }, { when: n - 86400 * 2, source: "Power Button" }], armed: ["HID Keyboard Device", "HID-compliant mouse", "Intel(R) Ethernet Connection (17) I219-V"] }, 400); }
   if (cmd === "hibernation") return wait({ ...DEMO_HIB }, 200);
   if (cmd === "hibernation_set") { DEMO_HIB.on = args.on; DEMO_HIB.size = args.on ? 12.8 * DGB : 0; return wait({ ...DEMO_HIB }, 500); }
@@ -1070,7 +1092,7 @@ function demo(cmd, args = {}) {
     shutdowns: [n - 12 * 86400], hardware: 0, hardware_last: 0,
     apps: [{ app: "RobloxPlayerBeta.exe", crashes: 4, hangs: 1, last: n - 86400 }, { app: "Discord.exe", crashes: 0, hangs: 2, last: n - 6 * 86400 }, { app: "explorer.exe", crashes: 1, hangs: 0, last: n - 20 * 86400 }] }, 900); }
   // Add #update to the address to preview the update banner.
-  if (cmd === "app_update_check") return wait({ current: "0.8.0", latest: location.hash.includes("update") ? "0.8.1" : null }, 100);
+  if (cmd === "app_update_check") return wait({ current: "0.8.1", latest: location.hash.includes("update") ? "0.8.2" : null }, 100);
   if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
