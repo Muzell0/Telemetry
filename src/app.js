@@ -337,12 +337,18 @@ async function renderSpecs() {
   const gpus = arr(s.gpu);
   const cards = [];
   const card = (title, main, rows, extraHtml = "") => cards.push(`<div class="card"><div class="card-title">${title}</div><div class="spec-main">${esc(main)}</div><div class="kv">${kv(rows)}</div>${extraHtml}</div>`);
+  const screens = await getDisplays();
   card("Processor", s.cpu?.name, [["Cores", s.cpu?.cores], ["Threads", s.cpu?.threads], ["Max clock", s.cpu?.maxMhz ? (s.cpu.maxMhz / 1000).toFixed(2) + " GHz" : ""], ["Socket", s.cpu?.socket]]);
-  gpus.forEach((g, i) => card(gpus.length > 1 ? `Graphics ${i + 1}` : "Graphics", g.name, [["Video memory", g.vram ? fmt(g.vram) : ""], ["Driver", g.driver], ["Driver date", g.driverDate ? `${g.driverDate} (${driverAge(g.driverDate)})` : ""], ["Display", g.width ? `${g.width} x ${g.height} @ ${g.hz} Hz` : ""]]));
+  gpus.forEach((g, i) => card(gpus.length > 1 ? `Graphics ${i + 1}` : "Graphics", g.name, [["Video memory", g.vram ? fmt(g.vram) : ""], ["Driver", g.driver], ["Driver date", g.driverDate ? `${g.driverDate} (${driverAge(g.driverDate)})` : ""], ["Display", g.width && !screens.length ? `${g.width} x ${g.height} @ ${g.hz} Hz` : ""]]));
   const sticks = ram.map((r) => `<div class="stick"><span>${esc(r.slot)}</span><span>${fmt(r.size)} · ${esc(r.configured || r.speed)} MT/s</span><span class="muted">${esc(r.maker)} ${esc(r.part)}</span></div>`).join("");
   const rated = Math.max(...ram.map((r) => r.speed || 0), 0);
   const running = Math.max(...ram.map((r) => r.configured || 0), 0);
   const xmpNote = rated && running && running < rated ? `<div class="note">Your RAM is rated for ${rated} MT/s but running at ${running}. Turning on XMP/EXPO in the BIOS could give you free speed.</div>` : "";
+  screens.forEach((d, i) => {
+    const slow = lowHz(d);
+    const note = slow ? `<div class="note">This screen can run at <b>${d.max_hz} Hz</b> but is set to ${d.hz} Hz. Games and even the mouse feel much smoother at ${d.max_hz}. Pick it under Advanced display, Choose a refresh rate.<div class="ws-actions"><button class="btn primary small" data-openwin="display">Open display settings</button></div></div>` : "";
+    card(screens.length > 1 ? `Screen ${i + 1}${d.primary ? " (main)" : ""}` : "Screen", d.name, [["Resolution", `${d.width} x ${d.height}`], ["Refresh rate", `${d.hz} Hz${d.max_hz > d.hz ? ` (can do ${d.max_hz} Hz)` : ""}`]], note);
+  });
   card("Memory", fmt(ramTotal), [["Sticks", `${ram.length}${s.ramSlots ? " of " + s.ramSlots + " slots" : ""}`], ["Speed", running ? running + " MT/s" : ""]], `<div class="ram-sticks">${sticks}</div>${xmpNote}`);
   card("Motherboard", [s.board?.maker, s.board?.model].filter(Boolean).join(" "), [["BIOS", s.bios?.version], ["BIOS date", s.bios?.date]]);
   card("Windows", s.os?.name, [["Version", s.os?.version], ["Build", s.os?.build], ["Installed", s.os?.installed], ["Uptime", hours(s.os?.bootedHours)]]);
@@ -359,6 +365,7 @@ async function renderSpecs() {
   specsText = [
     `CPU: ${s.cpu?.name} (${s.cpu?.cores} cores / ${s.cpu?.threads} threads)`,
     ...gpus.map((g) => `GPU: ${g.name}${g.vram ? " " + fmt(g.vram) : ""} (driver ${g.driver}${g.driverDate ? ", " + g.driverDate : ""})`),
+    ...screens.map((d) => `Screen: ${d.name} ${d.width} x ${d.height} @ ${d.hz} Hz${d.max_hz > d.hz ? ` (can do ${d.max_hz})` : ""}`),
     `RAM: ${fmt(ramTotal)} (${ram.length} sticks @ ${running || rated} MT/s)`,
     `Motherboard: ${[s.board?.maker, s.board?.model].filter(Boolean).join(" ")} (BIOS ${s.bios?.version})`,
     `OS: ${s.os?.name} build ${s.os?.build}`,
@@ -935,6 +942,7 @@ function demo(cmd, args = {}) {
   if (cmd === "account_check") return wait(true, 50);
   if (cmd === "hibernation") return wait({ ...DEMO_HIB }, 200);
   if (cmd === "hibernation_set") { DEMO_HIB.on = args.on; DEMO_HIB.size = args.on ? 12.8 * DGB : 0; return wait({ ...DEMO_HIB }, 500); }
+  if (cmd === "displays") return wait(location.hash === "#hz" ? [{ name: "LG ULTRAGEAR", width: 2560, height: 1440, hz: 60, max_hz: 165, primary: true }] : [{ name: "LG ULTRAGEAR", width: 2560, height: 1440, hz: 165, max_hz: 165, primary: true }, { name: "DELL P2419H", width: 1920, height: 1080, hz: 60, max_hz: 60, primary: false }], 200);
   if (cmd === "security") { const n = Date.now() / 1000; return wait({ antivirus: [{ name: "Windows Defender", on: true, outdated: false }], defender_realtime: true, defs_updated: n - 3600 * 5, last_scan: n - 86400 * 2, firewall: [["Domain", true], ["Private", true], ["Public", true]] }, 500); }
   if (cmd === "boot_times") { const n = Date.now() / 1000; return wait([41200, 38900, 52300, 44100, 39800, 47600].map((ms, i) => ({ when: n - i * 2 * 86400, ms, after_ms: Math.round(ms * 0.42) })), 400); }
   if (cmd === "dupes_scan") return wait({ files_checked: 48211, cancelled: false, wasted: 15.5 * DGB, groups: [
@@ -957,7 +965,7 @@ function demo(cmd, args = {}) {
     shutdowns: [n - 12 * 86400], hardware: 0, hardware_last: 0,
     apps: [{ app: "RobloxPlayerBeta.exe", crashes: 4, hangs: 1, last: n - 86400 }, { app: "Discord.exe", crashes: 0, hangs: 2, last: n - 6 * 86400 }, { app: "explorer.exe", crashes: 1, hangs: 0, last: n - 20 * 86400 }] }, 900); }
   // Add #update to the address to preview the update banner.
-  if (cmd === "app_update_check") return wait({ current: "0.6.8", latest: location.hash.includes("update") ? "0.6.9" : null }, 100);
+  if (cmd === "app_update_check") return wait({ current: "0.6.9", latest: location.hash.includes("update") ? "0.6.10" : null }, 100);
   if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
@@ -1586,6 +1594,9 @@ async function healthChecks() {
   const up = sp?.os?.bootedHours;
   if (up > 24 * 14) out.push([5, `Your PC has been on for ${hours(up)}`, "A restart clears out memory and finishes updates.", null]);
   else if (up > 24 * 7) out.push([2, `Your PC has been on for ${hours(up)}`, "A restart now and then keeps things smooth.", null]);
+  for (const d of await getDisplays()) {
+    if (lowHz(d)) out.push([4, `Your screen runs at ${d.hz} Hz but can do ${d.max_hz} Hz`, "Switching makes games and the mouse feel much smoother.", "specs"]);
+  }
   for (const g of arr(sp?.gpu)) {
     const m = driverMonths(g.driverDate);
     if (m >= 6 && GAMING_GPU.test(g.name || "")) out.push([m >= 12 ? 4 : 2, `Your graphics driver is ${m} months old`, `Newer drivers from ${/nvidia|geforce|rtx|gtx/i.test(g.name) ? "the NVIDIA app" : /radeon|amd/i.test(g.name) ? "AMD Software" : "Intel's driver tool"} fix bugs and speed up new games.`, "specs"]);
@@ -1704,6 +1715,12 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-openwin]");
   if (b) call("open_windows", { id: b.dataset.openwin }).catch((err) => toast(String(err)));
 });
+
+/* ---------- screens ---------- */
+let displaysP = null;
+const getDisplays = () => (displaysP ??= call("displays").catch(() => []));
+// Running well below what the screen can do. Ignore 59 vs 60 style rounding.
+const lowHz = (d) => d.max_hz >= 100 && d.hz < d.max_hz - 5;
 
 /* ---------- graphics driver age ---------- */
 const GAMING_GPU = /nvidia|geforce|radeon|\bamd\b|intel\(r\) arc|\barc\b/i;
