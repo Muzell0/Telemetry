@@ -6,6 +6,8 @@
 //! - Turning a switch on writes its on value, or removes the value when Windows' own
 //!   default is to have none. Turning it off writes the off value. Nothing else.
 //! - Like privacy toggles, refuses to write when Telemetry runs as another account.
+//! - "Enhance pointer precision" is set only through SystemParametersInfo(SPI_SETMOUSE),
+//!   exactly as the Mouse control panel does, to Windows' default (6, 10, 1) or off (0, 0, 0).
 
 use crate::privacy::reg;
 use serde::Serialize;
@@ -76,13 +78,65 @@ fn state(s: &Switch) -> SwitchState {
     SwitchState { id: s.id.into(), title: s.title.into(), detail: s.detail.into(), best: s.best, on }
 }
 
+const MOUSE_ID: &str = "mouse_accel";
+const MOUSE_ON: [i32; 3] = [6, 10, 1];
+const MOUSE_OFF: [i32; 3] = [0, 0, 0];
+
+#[cfg(windows)]
+fn mouse_get() -> Option<bool> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+    let mut v = [0i32; 3];
+    let ok = unsafe { SystemParametersInfoW(SPI_GETMOUSE, 0, v.as_mut_ptr().cast(), 0) };
+    (ok != 0).then_some(v[2] != 0)
+}
+
+#[cfg(windows)]
+fn mouse_set(on: bool) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+    let mut v = if on { MOUSE_ON } else { MOUSE_OFF };
+    unsafe { SystemParametersInfoW(SPI_SETMOUSE, 0, v.as_mut_ptr().cast(), SPIF_UPDATEINIFILE | SPIF_SENDCHANGE) != 0 }
+}
+
+#[cfg(not(windows))]
+fn mouse_get() -> Option<bool> {
+    None
+}
+
+#[cfg(not(windows))]
+fn mouse_set(_: bool) -> bool {
+    false
+}
+
+fn mouse_state(on: bool) -> SwitchState {
+    SwitchState {
+        id: MOUSE_ID.into(),
+        title: "Enhance pointer precision".into(),
+        detail: "Mouse acceleration: the pointer goes farther when you move the mouse fast. Most gamers turn it off so the same hand movement always aims the same.".into(),
+        best: Some(false),
+        on,
+    }
+}
+
 #[tauri::command]
 pub fn gaming_list() -> Vec<SwitchState> {
-    switches().iter().map(state).collect()
+    let mut v: Vec<SwitchState> = switches().iter().map(state).collect();
+    if let Some(on) = mouse_get() {
+        v.push(mouse_state(on));
+    }
+    v
 }
 
 #[tauri::command]
 pub fn gaming_set(id: String, on: bool) -> Result<bool, String> {
+    if id == MOUSE_ID {
+        if !crate::util::same_user() {
+            return Err(crate::util::OTHER_USER.into());
+        }
+        if !mouse_set(on) {
+            return Err("Windows would not change the mouse setting.".into());
+        }
+        return mouse_get().ok_or_else(|| "Couldn't read the mouse setting back.".into());
+    }
     let s = switches().iter().find(|s| s.id == id).ok_or("Unknown setting")?;
     if !crate::util::same_user() {
         return Err(crate::util::OTHER_USER.into());

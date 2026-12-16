@@ -967,7 +967,7 @@ function demo(cmd, args = {}) {
     shutdowns: [n - 12 * 86400], hardware: 0, hardware_last: 0,
     apps: [{ app: "RobloxPlayerBeta.exe", crashes: 4, hangs: 1, last: n - 86400 }, { app: "Discord.exe", crashes: 0, hangs: 2, last: n - 6 * 86400 }, { app: "explorer.exe", crashes: 1, hangs: 0, last: n - 20 * 86400 }] }, 900); }
   // Add #update to the address to preview the update banner.
-  if (cmd === "app_update_check") return wait({ current: "0.7.0", latest: location.hash.includes("update") ? "0.7.1" : null }, 100);
+  if (cmd === "app_update_check") return wait({ current: "0.7.1", latest: location.hash.includes("update") ? "0.7.2" : null }, 100);
   if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
@@ -1038,6 +1038,7 @@ const DEMO_GAMING = [
   { id: "game_mode", title: "Game Mode", detail: "Gives the game you're playing priority and holds back Windows Update restarts while you play.", best: true, on: true },
   { id: "bg_record", title: "Record what happened", detail: "Keeps recording the last few minutes of every game so you can save a clip later. Costs some speed the whole time you play.", best: false, on: true },
   { id: "game_bar_capture", title: "Game Bar clips and screenshots", detail: "Lets Win+Alt+R and Win+G record clips. If you record with the NVIDIA app, AMD or Steam instead, you can turn this off.", best: null, on: true },
+  { id: "mouse_accel", title: "Enhance pointer precision", detail: "Mouse acceleration: the pointer goes farther when you move the mouse fast. Most gamers turn it off so the same hand movement always aims the same.", best: false, on: true },
 ];
 const DEMO_HIB = { on: true, size: 12.8 * 1024 ** 3 };
 const DEMO_PLANS = [
