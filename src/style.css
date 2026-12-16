@@ -369,3 +369,8 @@ input[type=checkbox].tog:disabled { opacity: 0.5; cursor: wait; }
 .pb-count { text-align: center; min-width: 64px; }
 .ws-actions { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
 #ws-body .card { margin-bottom: 16px; }
+#net-card { margin-top: 16px; }
+#net-card .row-between { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.net-link { padding: 10px 0; border-bottom: 1px solid rgba(35, 40, 56, 0.6); }
+.net-link:last-child { border-bottom: 0; }
+.net-tip { margin-top: 8px; }

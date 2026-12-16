@@ -59,7 +59,7 @@ function go(page) {
   if (page === "windows" && !loaded.windows) { loaded.windows = true; loadWin(); }
   if (page === "problems" && !loaded.problems) { loaded.problems = true; loadProblems(); }
   if (page === "updates" && !loaded.updates) { loaded.updates = true; checkUpdates(); }
-  if (page === "speed" && !loaded.speed) { loaded.speed = true; showLastSpeed(); }
+  if (page === "speed" && !loaded.speed) { loaded.speed = true; showLastSpeed(); loadConnection(); }
   if (page === "tweaks" && !loaded.tweaks) { loaded.tweaks = true; loadPrivacy(); loadNvCache(); }
   if (page === "space" && spaceView) drawMap();
   if (page === "clean") checkAccount();
@@ -914,6 +914,8 @@ function demo(cmd, args = {}) {
   if (cmd === "sensors") return wait(demoSensors(), 120);
   if (cmd === "privacy_list") return wait(DEMO_PRIVACY.map((x) => ({ ...x })), 200);
   if (cmd === "account_check") return wait(true, 50);
+  if (cmd === "connection") return wait({ links: [{ name: "Wi-Fi", desc: "Intel(R) Wi-Fi 6E AX211 160MHz", wifi: true, speed: 1201000000, ip: "192.168.1.42", gateway: "192.168.1.1", dns: ["192.168.1.1"] }], wifi: { ssid: "Home 5G", signal: 87, radio: "802.11ax", band: "5 GHz" } }, 400);
+  if (cmd === "flush_dns") return wait(true, 300);
   if (cmd === "win_status") { const n = Date.now() / 1000; return wait({ last_ok: { title: "2026-12 Cumulative Update for Windows 11 Version 25H2 for x64-based Systems (KB5071234)", when: n - 6 * 86400, ok: true }, failed: [], restart_pending: true, paused_until: null, protection_on: true, restore_points: [{ name: "Windows Update", when: n - 6 * 86400 }, { name: "Installed NVIDIA Graphics Driver", when: n - 19 * 86400 }] }, 700); }
   if (cmd === "restore_point_create") return wait("Restore point made.", 1500);
   if (cmd === "restore_enable") return wait(null, 500);
@@ -925,7 +927,7 @@ function demo(cmd, args = {}) {
     shutdowns: [n - 12 * 86400], hardware: 0, hardware_last: 0,
     apps: [{ app: "RobloxPlayerBeta.exe", crashes: 4, hangs: 1, last: n - 86400 }, { app: "Discord.exe", crashes: 0, hangs: 2, last: n - 6 * 86400 }, { app: "explorer.exe", crashes: 1, hangs: 0, last: n - 20 * 86400 }] }, 900); }
   // Add #update to the address to preview the update banner.
-  if (cmd === "app_update_check") return wait({ current: "0.6.2", latest: location.hash.includes("update") ? "0.6.3" : null }, 100);
+  if (cmd === "app_update_check") return wait({ current: "0.6.3", latest: location.hash.includes("update") ? "0.6.4" : null }, 100);
   if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
@@ -1204,6 +1206,31 @@ const DEMO_UPDATES = [
   { name: "Python 3.13", id: "Python.Python.3.13", version: "3.13.9", available: "3.13.11", source: "winget" },
   { name: "Microsoft Visual Studio Community 2022", id: "Microsoft.VisualStudio.2022.Comm\u2026", version: "17.12.3", available: "17.14.5", source: "winget" },
 ];
+
+/* ---------- your connection ---------- */
+const linkSpeed = (bps) => !bps ? "" : bps >= 1e9 ? `${+(bps / 1e9).toFixed(1)} Gbps` : `${Math.round(bps / 1e6)} Mbps`;
+async function loadConnection() {
+  let c = null;
+  try { c = await call("connection"); } catch { /* shown below */ }
+  if (!c || !c.links.length) { $("#net-body").innerHTML = "Not connected to a network right now."; return; }
+  $("#net-body").innerHTML = c.links.map((l) => {
+    const w = l.wifi ? c.wifi : null;
+    const tips = [];
+    if (!l.wifi && l.speed && l.speed <= 100e6) tips.push("Your cable only connects at 100 Mbps. That usually means an old or damaged cable, or one plugged into a slow port. A Cat 6 cable (a few dollars) can give 1 Gbps.");
+    if (w?.signal != null && w.signal < 50) tips.push("Your Wi-Fi signal is weak. Moving closer to the router, or using a cable, will make things faster and steadier.");
+    if (w && w.band.startsWith("2")) tips.push("You're on 2.4 GHz Wi-Fi, the slower band. If your router has a 5 GHz network, join that one when you're nearby.");
+    if (l.wifi && !tips.length) tips.push("For online games, a cable is steadier than Wi-Fi even when the signal is good.");
+    const sig = w?.signal != null ? `${w.signal}% signal (${w.signal >= 75 ? "strong" : w.signal >= 50 ? "okay" : "weak"})` : "";
+    const facts = [l.wifi ? "Wi-Fi" : "Cable", w?.ssid && `"${w.ssid}"`, sig, w?.band, linkSpeed(l.speed) && `link ${linkSpeed(l.speed)}`].filter(Boolean).join(" · ");
+    return `<div class="net-link"><div class="pn" style="color:var(--text)">${esc(facts)}</div>
+      <div class="muted small">${esc(l.desc)}${l.ip ? ` · this PC ${esc(l.ip)}` : ""}${l.gateway ? ` · router ${esc(l.gateway)}` : ""}</div>
+      ${tips.map((t) => `<div class="note net-tip">${esc(t)}</div>`).join("")}</div>`;
+  }).join("");
+}
+$("#net-dns").onclick = async () => {
+  const ok = await call("flush_dns").catch(() => false);
+  toast(ok ? "DNS cache cleared. Try the site again." : "Windows didn't clear the DNS cache.");
+};
 
 /* ---------- speed test ---------- */
 let speedRunning = false;

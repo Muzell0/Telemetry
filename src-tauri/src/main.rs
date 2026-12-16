@@ -4,6 +4,7 @@ mod battery;
 mod bench;
 mod clean;
 mod mft;
+mod net;
 mod nvidia;
 mod privacy;
 mod problems;
@@ -46,6 +47,8 @@ fn main() {
             procs::process_end,
             problems::problems,
             battery::battery,
+            net::connection,
+            net::flush_dns,
             winsys::win_status,
             winsys::restore_point_create,
             winsys::restore_enable,
