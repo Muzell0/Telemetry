@@ -905,7 +905,7 @@ function demo(cmd, args = {}) {
   if (cmd === "privacy_list") return wait(DEMO_PRIVACY.map((x) => ({ ...x })), 200);
   if (cmd === "account_check") return wait(true, 50);
   // Add #update to the address to preview the update banner.
-  if (cmd === "app_update_check") return wait({ current: "0.5.2", latest: location.hash.includes("update") ? "0.5.3" : null }, 100);
+  if (cmd === "app_update_check") return wait({ current: "0.5.3", latest: location.hash.includes("update") ? "0.5.4" : null }, 100);
   if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
@@ -1070,8 +1070,29 @@ function demoProcs() {
 let updates = null;          // list from winget, or null before the first check
 const upState = {};          // id -> { busy, ok, msg }
 let upAllRunning = false;
+// Updates run one at a time (winget can't install two things at once), in this queue.
+let upQueue = Promise.resolve();
+const upBusy = () => upAllRunning || Object.values(upState).some((s) => s.busy || s.queued);
+
+/* Progress card, locked buttons and the pulsing sidebar dot while updates run. */
+function renderUpProgress() {
+  const busy = upBusy();
+  $('.nav[data-page="updates"]').classList.toggle("working", busy);
+  $("#up-check").disabled = busy || $("#up-check").dataset.checking === "1";
+  $("#up-check").title = busy ? "Wait for the updates to finish first" : "";
+  const now = (updates || []).find((u) => upState[u.id]?.busy);
+  const waiting = Object.values(upState).filter((s) => s.queued).length;
+  const done = Object.values(upState).filter((s) => !s.busy && !s.queued && s.ran).length;
+  $("#up-progress").classList.toggle("hidden", !busy);
+  if (!busy) return;
+  $("#up-prog-title").textContent = now ? `Updating ${now.name}...` : "Starting updates...";
+  $("#up-prog-sub").textContent = [done && `${done} done`, waiting && `${waiting} waiting`].filter(Boolean).join(", ") +
+    `${done || waiting ? ". " : ""}Keep Telemetry open until this finishes. You can use other pages meanwhile.`;
+}
 
 async function checkUpdates() {
+  if (upBusy()) return; // never wipe out updates that are still running
+  $("#up-check").dataset.checking = "1";
   $("#up-checking").classList.remove("hidden");
   $("#up-results").classList.add("hidden");
   $("#up-all").classList.add("hidden");
@@ -1088,7 +1109,8 @@ async function checkUpdates() {
     $("#up-list").innerHTML = `<div class="muted un-empty">${esc(e)}</div>`;
     $("#up-count").textContent = "";
   } finally {
-    $("#up-check").disabled = false;
+    $("#up-check").dataset.checking = "";
+    renderUpProgress();
   }
 }
 $("#up-check").onclick = checkUpdates;
@@ -1099,34 +1121,45 @@ function renderUpdates() {
   const left = updates.filter((u) => !upState[u.id]?.ok);
   $("#up-count").textContent = updates.length ? `${left.length} ${left.length === 1 ? "update" : "updates"} ready` : "";
   $("#up-all").classList.toggle("hidden", left.length < 2);
-  $("#up-all").disabled = upAllRunning;
+  $("#up-all").disabled = upBusy();
+  $("#up-all").textContent = upBusy() ? "Updating..." : "Update all";
   $("#up-list").innerHTML = updates.map((u) => {
     const st = upState[u.id] || {};
     const short = u.id.endsWith("\u2026");
     let act;
     if (st.busy) act = '<span class="up-status muted">Updating...</span>';
+    else if (st.queued) act = '<span class="up-status muted">Waiting...</span>';
     else if (st.ok) act = `<span class="badge good">${esc(st.msg || "Updated")}</span>`;
     else if (short) act = '<span class="up-status muted">Update this one from the app itself.</span>';
-    else act = `${st.msg ? `<span class="up-status warn">${esc(st.msg)}</span>` : ""}<button class="btn ghost small" data-upd="${esc(u.id)}" ${upAllRunning ? "disabled" : ""}>${st.msg ? "Try again" : "Update"}</button>`;
+    else act = `${st.msg ? `<span class="up-status warn">${esc(st.msg)}</span>` : ""}<button class="btn ghost small" data-upd="${esc(u.id)}">${st.msg ? "Try again" : "Update"}</button>`;
     return `<div class="up-row">
       <div class="pname"><div class="pn" title="${esc(u.name)}">${esc(u.name)}</div><div class="muted small">${esc(u.id)}</div></div>
       <div><span class="muted">${esc(u.version)}</span> <span class="muted">to</span> <span class="ver-new">${esc(u.available)}</span></div>
       <div class="pact">${act}</div>
     </div>`;
   }).join("") || '<div class="empty"><div class="cta-title">All up to date</div><div class="muted">winget found no updates for your apps.</div></div>';
+  renderUpProgress();
 }
 
-async function updateOne(id) {
-  upState[id] = { busy: true };
+function updateOne(id) {
+  if (upState[id]?.busy || upState[id]?.queued) return Promise.resolve(false);
+  if (!upBusy()) Object.values(upState).forEach((s) => delete s.ran); // new batch, restart the "done" count
+  upState[id] = { queued: true };
   renderUpdates();
-  try {
-    const r = await call("update_app", { id });
-    upState[id] = { ok: r.ok, msg: r.message };
-  } catch (e) {
-    upState[id] = { ok: false, msg: String(e) };
-  }
-  renderUpdates();
-  return upState[id].ok;
+  const run = upQueue.then(async () => {
+    upState[id] = { busy: true };
+    renderUpdates();
+    try {
+      const r = await call("update_app", { id });
+      upState[id] = { ok: r.ok, msg: r.message, ran: true };
+    } catch (e) {
+      upState[id] = { ok: false, msg: String(e), ran: true };
+    }
+    renderUpdates();
+    return upState[id].ok;
+  });
+  upQueue = run.catch(() => {});
+  return run;
 }
 
 document.addEventListener("click", (e) => {
@@ -1138,11 +1171,10 @@ $("#up-all").onclick = async () => {
   const todo = updates.filter((u) => !upState[u.id]?.ok && !u.id.endsWith("\u2026"));
   if (!(await confirmBox(`Update ${todo.length} apps?`, "Each app updates one after another. Close them first, and save anything open in them. This can take a while.", "Update all"))) return;
   upAllRunning = true;
-  let good = 0;
-  for (const u of todo) if (await updateOne(u.id)) good++;
+  const results = await Promise.all(todo.map((u) => updateOne(u.id)));
   upAllRunning = false;
   renderUpdates();
-  toast(`${good} of ${todo.length} apps updated`);
+  toast(`${results.filter(Boolean).length} of ${todo.length} apps updated`);
 };
 const DEMO_UPDATES = [
   { name: "Discord", id: "Discord.Discord", version: "1.0.9170", available: "1.0.9175", source: "winget" },

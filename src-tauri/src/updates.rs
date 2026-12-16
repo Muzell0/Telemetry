@@ -209,7 +209,14 @@ fn run_update(id: &str) -> Result<UpdateResult, String> {
 
 #[tauri::command]
 pub async fn update_app(id: String) -> Result<UpdateResult, String> {
-    tauri::async_runtime::spawn_blocking(move || run_update(&id)).await.map_err(|e| e.to_string())?
+    // winget can only install one thing at a time, so updates wait their turn here.
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    tauri::async_runtime::spawn_blocking(move || {
+        let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        run_update(&id)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]
