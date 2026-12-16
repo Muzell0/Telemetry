@@ -75,17 +75,51 @@ let specsP, drivesP;
 const getSpecs = () => (specsP ??= call("specs"));
 const getDrives = () => (drivesP ??= call("drives"));
 
+/* ---------- space trend: one free-space reading per drive per day, kept locally ---------- */
+const DAY_MS = 864e5;
+function spaceLog() {
+  try { const l = JSON.parse(localStorage.getItem("spaceLog") || "{}"); return l && typeof l === "object" ? l : {}; } catch { return {}; }
+}
+function recordSpace(drives) {
+  const log = spaceLog(), today = Math.floor(Date.now() / DAY_MS);
+  if (DEMO && !log["C:"]) log["C:"] = Array.from({ length: 30 }, (_, i) => [today - 30 + i, 58 * 1024 ** 3 + (30 - i) * 0.5 * 1024 ** 3]);
+  for (const d of drives) {
+    const pts = (log[d.letter] || []).filter((p) => p[0] !== today && p[0] > today - 120);
+    pts.push([today, d.free]);
+    log[d.letter] = pts;
+  }
+  try { localStorage.setItem("spaceLog", JSON.stringify(log)); } catch { /* storage full: skip */ }
+}
+/** How fast a drive is filling, from the last 60 days of readings. Null until there's a week of data. */
+function spaceTrend(letter, free) {
+  const today = Math.floor(Date.now() / DAY_MS);
+  const pts = (spaceLog()[letter] || []).filter((p) => p[0] > today - 60);
+  if (pts.length < 4 || pts[pts.length - 1][0] - pts[0][0] < 7) return null;
+  const n = pts.length, mx = pts.reduce((a, p) => a + p[0], 0) / n, my = pts.reduce((a, p) => a + p[1], 0) / n;
+  const den = pts.reduce((a, p) => a + (p[0] - mx) ** 2, 0);
+  if (!den) return null;
+  const slope = pts.reduce((a, p) => a + (p[0] - mx) * (p[1] - my), 0) / den; // bytes per day
+  const week = -slope * 7;
+  if (week < 1024 ** 3) return null; // less than 1 GB a week: nothing worth saying
+  const days = free / -slope;
+  const when = days < 14 ? `about ${Math.max(1, Math.round(days))} days` : days < 90 ? `about ${Math.round(days / 7)} weeks` : days < 730 ? `about ${Math.round(days / 30)} months` : "";
+  return { days, text: `Filling up by about ${fmt(week)} a week${when ? `, full in ${when} at this rate` : ""}.` };
+}
+
 /* ---------- overview ---------- */
 async function renderOverview() {
   const ov = (ovData = await call("overview"));
+  recordSpace(ov.drives || []);
   renderHealth();
   $("#ov-drives").innerHTML = (ov.drives || []).map((d) => {
     const used = d.total - d.free;
     const pct = d.total ? (used / d.total) * 100 : 0;
     const cls = pct > 92 ? "bad" : pct > 80 ? "warn" : "";
+    const tr = spaceTrend(d.letter, d.free);
     return `<div class="drive-row">
       <div class="top"><span><span class="letter">${esc(d.letter)}</span> <span class="muted">${fmt(used)} used of ${fmt(d.total)}</span></span><span>${fmt(d.free)} free</span></div>
-      <div class="meter ${cls}"><div style="width:${pct.toFixed(1)}%"></div></div></div>`;
+      <div class="meter ${cls}"><div style="width:${pct.toFixed(1)}%"></div></div>
+      ${tr ? `<div class="muted small" style="margin-top:6px">${esc(tr.text)}</div>` : ""}</div>`;
   }).join("") || '<div class="muted">No drives found</div>';
 
   getSpecs().then((s) => {
@@ -969,7 +1003,7 @@ function demo(cmd, args = {}) {
     shutdowns: [n - 12 * 86400], hardware: 0, hardware_last: 0,
     apps: [{ app: "RobloxPlayerBeta.exe", crashes: 4, hangs: 1, last: n - 86400 }, { app: "Discord.exe", crashes: 0, hangs: 2, last: n - 6 * 86400 }, { app: "explorer.exe", crashes: 1, hangs: 0, last: n - 20 * 86400 }] }, 900); }
   // Add #update to the address to preview the update banner.
-  if (cmd === "app_update_check") return wait({ current: "0.7.5", latest: location.hash.includes("update") ? "0.7.6" : null }, 100);
+  if (cmd === "app_update_check") return wait({ current: "0.7.6", latest: location.hash.includes("update") ? "0.7.7" : null }, 100);
   if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
@@ -1590,6 +1624,10 @@ async function healthChecks() {
     getMem(),
   ]);
   if (mem?.errors) out.push([12, "Your RAM failed Windows' memory test", "Faulty or unstable memory causes crashes. See the Problems page.", "problems"]);
+  for (const d of ov?.drives || []) {
+    const tr = spaceTrend(d.letter, d.free);
+    if (tr && tr.days < 60) out.push([5, `${d.letter} will be full in ${Math.max(1, Math.round(tr.days / 7))} ${tr.days < 14 ? "week or two" : "weeks"}`, tr.text, "space"]);
+  }
   const badDev = (devs || []).filter((d) => !d.disabled);
   if (badDev.length) out.push([Math.min(6, 3 * badDev.length), badDev.length === 1 ? `${badDev[0].name} has a problem` : `${badDev.length} devices have a problem`, "Usually a missing or broken driver.", "problems"]);
   if (sec?.antivirus?.length) {
