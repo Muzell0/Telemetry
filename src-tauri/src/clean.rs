@@ -299,7 +299,7 @@ fn open_apps() -> Vec<OpenApp> {
     out
 }
 
-fn do_scan() -> ScanResult {
+pub(crate) fn do_scan() -> ScanResult {
     let mut items = build_items();
     for it in items.iter_mut() {
         it.size = size_of(Path::new(&it.path));

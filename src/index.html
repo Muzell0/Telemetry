@@ -16,7 +16,7 @@
       </div>
     </div>
     <nav id="nav"></nav>
-    <div class="sidebar-foot"><button class="btn primary small hidden" id="upd-btn"></button><span id="app-ver">v0.8.2</span></div>
+    <div class="sidebar-foot"><button class="btn primary small hidden" id="upd-btn"></button><span id="app-ver">v0.9.0</span></div>
   </aside>
 
   <main>
@@ -446,6 +446,13 @@
         <div class="card-title">Updates</div>
         <div class="pv-row"><div class="pv-text"><div class="pv-title">Check for Telemetry updates when it opens</div><div class="muted small">Only checks. Nothing installs until you press Update.</div></div><input type="checkbox" class="tog" id="set-autoupd" /></div>
         <div class="row-between" style="margin-top:12px"><div class="muted small" id="set-ver"></div><button class="btn ghost small" id="set-check">Check now</button></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Weekly junk check</div>
+        <div class="pv-row"><div class="pv-text"><div class="pv-title">Look for junk once a week</div><div class="muted small">Telemetry checks quietly in the background. If it finds 500 MB or more, it asks whether to open the Clean page. It never deletes anything by itself.</div></div><input type="checkbox" class="tog" id="wk-on" /></div>
+        <div class="pv-row" id="wk-when"><div class="pv-text"><div class="pv-title">When</div><div class="muted small">If your PC is off then, it checks the next time you sign in.</div></div><select id="wk-day" class="input"></select><select id="wk-hour" class="input"></select></div>
+        <div class="muted small" id="wk-last" style="margin-top:8px"></div>
+        <div class="note acct-note hidden">Telemetry was opened with another account's admin password, so this switch is locked. Sign in to that account to change it, or ask for your own account to be made an admin.</div>
       </div>
       <div class="card">
         <div class="card-title">Health score</div>

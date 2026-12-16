@@ -34,6 +34,7 @@ Angelo's Windows PC health app (Tauri v2: Rust backend, plain HTML/CSS/JS fronte
 - Old downloads (`downloads.rs`) only lists big, old files in Downloads (no links followed); never deletes or moves.
 - Duplicates (`dupes.rs`) only reads and lists; it never deletes or moves files. It searches the profile (minus AppData) and non-system drives, and skips `SKIP` folders (Windows, programs, game libraries) where identical files are needed.
 - You can type-check the Rust for Windows from Linux with `rustup target add x86_64-pc-windows-msvc` then `cargo check --target x86_64-pc-windows-msvc` in `src-tauri` (no linking, so CI is still the real build).
+- The weekly junk check (`src-tauri/src/weekly.rs`) only scans and asks. It must never clean on its own: cleaning stays on the Clean page after the preview.
 - Builds happen on GitHub Actions (`windows-latest`); this repo can't be compiled for Windows from Linux sessions. Push and read the Actions log to check compile errors (`gh run list`, `gh run view --log-failed`).
 
 - Linux tests: `cargo test` in `src-tauri` works once the GTK/WebKit dev packages are installed (`libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev`). Set `TELEMETRY_SPEED_TEST_URL` to a local stand-in server to run the speed test end to end.
