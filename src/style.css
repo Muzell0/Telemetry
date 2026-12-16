@@ -357,3 +357,13 @@ input[type=checkbox].tog:disabled { opacity: 0.5; cursor: wait; }
 .up-progress { display: flex; align-items: center; gap: 14px; padding: 14px 18px; margin-bottom: 14px; }
 .up-progress.hidden { display: none; }
 .up-progress .small-spin { width: 22px; height: 22px; border-width: 3px; margin: 0; flex: none; }
+
+.pb-summary { display: flex; align-items: center; gap: 16px; }
+.pb-summary .big { font-size: 34px; font-weight: 800; line-height: 1; }
+.pb-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 12px 0; border-bottom: 1px solid rgba(35, 40, 56, 0.6); }
+.pb-row:last-child { border-bottom: 0; }
+.pb-row .pn { margin-bottom: 3px; }
+.pb-code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.pb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 1100px) { .pb-grid { grid-template-columns: 1fr; } }
+.pb-count { text-align: center; min-width: 64px; }

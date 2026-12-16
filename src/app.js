@@ -56,6 +56,7 @@ function go(page) {
   if (page === "startup" && !loaded.startup) { loaded.startup = true; loadStartup(); }
   if (page === "procs") startProcs(); else stopProcs();
   if (page === "sensors") startSensors(); else stopSensors();
+  if (page === "problems" && !loaded.problems) { loaded.problems = true; loadProblems(); }
   if (page === "updates" && !loaded.updates) { loaded.updates = true; checkUpdates(); }
   if (page === "speed" && !loaded.speed) { loaded.speed = true; showLastSpeed(); }
   if (page === "tweaks" && !loaded.tweaks) { loaded.tweaks = true; loadPrivacy(); loadNvCache(); }
@@ -904,8 +905,12 @@ function demo(cmd, args = {}) {
   if (cmd === "sensors") return wait(demoSensors(), 120);
   if (cmd === "privacy_list") return wait(DEMO_PRIVACY.map((x) => ({ ...x })), 200);
   if (cmd === "account_check") return wait(true, 50);
+  if (cmd === "problems") { const n = Date.now() / 1000; return wait({ days: 30, read: true,
+    blue_screens: [{ when: n - 3 * 86400, code: "0x116", name: "VIDEO_TDR_FAILURE", meaning: "Your graphics driver stopped responding. Update or reinstall the graphics driver, and undo any GPU overclock." }],
+    shutdowns: [n - 12 * 86400], hardware: 0, hardware_last: 0,
+    apps: [{ app: "RobloxPlayerBeta.exe", crashes: 4, hangs: 1, last: n - 86400 }, { app: "Discord.exe", crashes: 0, hangs: 2, last: n - 6 * 86400 }, { app: "explorer.exe", crashes: 1, hangs: 0, last: n - 20 * 86400 }] }, 900); }
   // Add #update to the address to preview the update banner.
-  if (cmd === "app_update_check") return wait({ current: "0.5.3", latest: location.hash.includes("update") ? "0.5.4" : null }, 100);
+  if (cmd === "app_update_check") return wait({ current: "0.6.0", latest: location.hash.includes("update") ? "0.6.1" : null }, 100);
   if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
@@ -1442,12 +1447,19 @@ function demoSensors() {
 let ovData = null;
 async function healthChecks() {
   const out = [];
-  const [ov, ds, sp, st] = await Promise.all([
+  const [ov, ds, sp, st, pb] = await Promise.all([
     ovData ? Promise.resolve(ovData) : call("overview"),
     getDrives().catch(() => null),
     getSpecs().catch(() => null),
     getStartup().catch(() => null),
+    problemsData ? Promise.resolve(problemsData) : call("problems").then((x) => (problemsData = x)).catch(() => null),
   ]);
+  if (pb?.read) {
+    const b = pb.blue_screens.length, sd = pb.shutdowns.length;
+    if (b) out.push([Math.min(20, 6 * b), `${b} blue ${b === 1 ? "screen" : "screens"} in the last 30 days`, b === 1 ? "Windows crashed once. See what caused it." : "Windows keeps crashing. See what's causing it.", "problems"]);
+    if (sd >= 2) out.push([Math.min(10, 2 * sd), `${sd} sudden shutdowns in the last 30 days`, "The PC turned off without shutting down properly.", "problems"]);
+    if (pb.hardware >= 5) out.push([8, `${pb.hardware} hardware errors in the last 30 days`, "Often an unstable overclock or XMP setting.", "problems"]);
+  }
   ovData = ov;
   for (const d of ov?.drives || []) {
     const pct = d.total ? (d.free / d.total) * 100 : 100;
@@ -1511,6 +1523,42 @@ async function renderHealth() {
     healthBusy = false;
     if (renderHealth.again) { renderHealth.again = false; renderHealth(); }
   }
+}
+
+/* ---------- problems ---------- */
+let problemsData = null;
+const ago = (t) => {
+  const d = Math.floor((Date.now() / 1000 - t) / 86400);
+  return d <= 0 ? "today" : d === 1 ? "yesterday" : `${d} days ago`;
+};
+const when = (t) => new Date(t * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+async function loadProblems() {
+  $("#pb-body").innerHTML = '<div class="card muted">Reading Windows\' logs...</div>';
+  try { problemsData = await call("problems"); } catch (e) { problemsData = null; toast(String(e)); }
+  renderProblems();
+  renderHealth();
+}
+$("#pb-refresh").onclick = loadProblems;
+function renderProblems() {
+  const p = problemsData;
+  if (!p || !p.read) { $("#pb-body").innerHTML = '<div class="card muted">Telemetry couldn\'t read Windows\' logs on this PC.</div>'; return; }
+  const appCount = p.apps.reduce((a, x) => a + x.crashes + x.hangs, 0);
+  const serious = p.blue_screens.length + p.shutdowns.length + (p.hardware ? 1 : 0);
+  const [cls, title, sub] = serious === 0 && appCount === 0 ? ["good", "No problems", "Nothing crashed in the last 30 days. Nice."]
+    : serious === 0 ? ["good", "Windows is stable", `Only app crashes, ${appCount} in total. Those are usually the app's own bugs.`]
+    : p.blue_screens.length >= 3 || p.hardware >= 5 ? ["bad", "Your PC is crashing", "Look at the details below. Repeated crashes usually have one cause you can fix."]
+    : ["warn", "A few problems", "One off crashes happen. Keep an eye on it if they repeat."];
+  const card = (head, body) => `<div class="card"><div class="card-title">${head}</div>${body}</div>`;
+  const none = (t) => `<div class="muted">${t}</div>`;
+  const bs = p.blue_screens.map((b) => `<div class="pb-row"><div><div class="pn">${esc(b.name || "Blue screen")} ${b.code ? `<span class="muted pb-code">${esc(b.code)}</span>` : ""}</div><div class="muted small">${esc(b.meaning)}</div></div><div class="muted small" title="${esc(when(b.when))}">${ago(b.when)}</div></div>`).join("");
+  const sd = p.shutdowns.length ? `<div class="muted small" style="margin-bottom:8px">The PC turned off without shutting down properly. Causes: a power cut, holding the power button, a frozen PC, or a power supply or overheating problem if it happens during games.</div>` + p.shutdowns.slice(0, 8).map((t) => `<div class="pb-row"><div>${esc(when(t))}</div><div class="muted small">${ago(t)}</div></div>`).join("") : none("None. Every shutdown was a normal one.");
+  const hw = p.hardware ? `<div class="pb-row"><div><div class="pn">${p.hardware} hardware ${p.hardware === 1 ? "error" : "errors"}</div><div class="muted small">Your CPU, memory or PCIe devices reported errors that Windows fixed on the fly. A few is fine. Many usually means an unstable overclock or XMP setting, or a loose or failing part.</div></div><div class="muted small">${ago(p.hardware_last)}</div></div>` : none("None reported.");
+  const apps = p.apps.length ? p.apps.map((a) => `<div class="pb-row"><div><div class="pn">${esc(a.app)}</div><div class="muted small">${[a.crashes && `${a.crashes} ${a.crashes === 1 ? "crash" : "crashes"}`, a.hangs && (a.hangs === 1 ? "stopped responding once" : `stopped responding ${a.hangs} times`)].filter(Boolean).join(", ")}</div></div><div class="muted small">${ago(a.last)}</div></div>`).join("") + '<div class="muted small" style="margin-top:8px">Apps that crash a lot: update them on the App updates page, or reinstall them.</div>' : none("No app crashes.");
+  $("#pb-body").innerHTML = `
+    <div class="card pb-summary"><div class="pb-count"><div class="big ${cls}">${serious + appCount}</div><div class="muted small">in 30 days</div></div><div><div class="cta-title ${cls}">${title}</div><div class="muted">${sub}</div></div></div>
+    ${card("Blue screens", bs || none("None. Windows hasn't crashed."))}
+    <div class="pb-grid">${card("Sudden shutdowns", sd)}${card("Hardware errors", hw)}</div>
+    ${card("Apps that crashed", apps)}`;
 }
 
 /* ---------- privacy and tweaks ---------- */

@@ -5,6 +5,7 @@ mod clean;
 mod mft;
 mod nvidia;
 mod privacy;
+mod problems;
 mod procs;
 mod sensors;
 mod space;
@@ -41,6 +42,7 @@ fn main() {
             startup::startup_set,
             procs::processes,
             procs::process_end,
+            problems::problems,
             updater::app_update_check,
             updater::app_update_install,
             updates::updates_list,
