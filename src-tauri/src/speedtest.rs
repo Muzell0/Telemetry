@@ -34,7 +34,7 @@ struct Step {
     result: SpeedResult,
 }
 
-fn curl_path() -> String {
+pub(crate) fn curl_path() -> String {
     #[cfg(windows)]
     {
         let root = crate::util::env("SystemRoot");

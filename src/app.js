@@ -807,6 +807,9 @@ function demo(cmd, args = {}) {
   if (cmd === "sensors") return wait(demoSensors(), 120);
   if (cmd === "privacy_list") return wait(DEMO_PRIVACY.map((x) => ({ ...x })), 200);
   if (cmd === "account_check") return wait(true, 50);
+  // Add #update to the address to preview the update banner.
+  if (cmd === "app_update_check") return wait({ current: "0.5.1", latest: location.hash.includes("update") ? "0.5.2" : null }, 100);
+  if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
   if (cmd === "nv_cache_set") { DEMO_NV.limit_mb = args.mb; return wait({ ...DEMO_NV }, 500); }
@@ -1466,5 +1469,37 @@ const DEMO_PRIVACY = [
   ["feedback", "Windows asks for feedback", "Pop ups asking you to rate Windows or give feedback.", true],
 ].map(([id, title, detail, on]) => ({ id, title, detail, on }));
 
+/* ---------- app updates (Telemetry itself) ---------- */
+let appUpdate = null;
+async function checkAppUpdate() {
+  let info = null;
+  try { info = await call("app_update_check"); } catch { return; }
+  if (!info || !info.latest) return;
+  appUpdate = info.latest;
+  $("#upd-btn").textContent = `Update to v${appUpdate}`;
+  $("#upd-btn").classList.remove("hidden");
+  $("#upd-text").textContent = `A new version of Telemetry (v${appUpdate}) is ready.`;
+  $("#upd-note").classList.remove("hidden");
+}
+async function installAppUpdate() {
+  if (!appUpdate) return;
+  const ok = await confirmBox(`Update to v${appUpdate}?`, "Telemetry downloads the new version, checks that it's the real one, then restarts. Takes under a minute. Your settings stay as they are.", "Update");
+  if (!ok) return;
+  $("#upd-btn").disabled = true;
+  $("#upd-btn").textContent = "Updating...";
+  try {
+    await call("app_update_install");
+    if (DEMO) toast("Demo: this is where Telemetry would restart.");
+  } catch (e) {
+    toast(String(e));
+  } finally {
+    $("#upd-btn").disabled = false;
+    $("#upd-btn").textContent = `Update to v${appUpdate}`;
+  }
+}
+$("#upd-btn").onclick = installAppUpdate;
+document.addEventListener("click", (e) => { if (e.target.closest("[data-update]")) installAppUpdate(); });
+
 /* ---------- start (last, so all demo data above is ready) ---------- */
 renderOverview();
+setTimeout(checkAppUpdate, DEMO ? 300 : 4000);

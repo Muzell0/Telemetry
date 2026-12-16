@@ -12,10 +12,12 @@ mod speedtest;
 mod startup;
 mod sys;
 mod uninstall;
+mod updater;
 mod updates;
 mod util;
 
 fn main() {
+    updater::cleanup();
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             sys::overview,
@@ -39,6 +41,8 @@ fn main() {
             startup::startup_set,
             procs::processes,
             procs::process_end,
+            updater::app_update_check,
+            updater::app_update_install,
             updates::updates_list,
             updates::update_app,
             speedtest::speed_test,

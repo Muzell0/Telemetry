@@ -36,6 +36,9 @@ It never touches games, programs, documents, downloads, photos, saves, or browse
 - **Safer on shared PCs:** if Telemetry is opened with someone else's admin password, the privacy and "starts for you" switches lock so they can't change the wrong account, and Clean warns that the caches it finds are that account's.
 - Fixes: App updates no longer says "All up to date" when winget fails, and the speed test no longer reports a busy server as a slow connection.
 
+## Updates
+Telemetry checks for a new version when it opens and shows an **Update** button when one is out. Updates are signed: the app only installs an exe that was built and signed by this repo's GitHub Actions, and it never goes back to an older version. This needs the release downloads to be reachable without signing in (a public repo), and the `TELEMETRY_UPDATE_KEY` secret set in the repo's Actions secrets.
+
 ## Getting the exe
 Every push to `main` builds `Telemetry.exe` on GitHub Actions and puts it on the **Latest build** release (Releases on the repo page). Pushing a tag like `v0.1.0` makes a versioned release too.
 
