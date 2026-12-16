@@ -374,3 +374,8 @@ input[type=checkbox].tog:disabled { opacity: 0.5; cursor: wait; }
 .net-link { padding: 10px 0; border-bottom: 1px solid rgba(35, 40, 56, 0.6); }
 .net-link:last-child { border-bottom: 0; }
 .net-tip { margin-top: 8px; }
+.pw-list { display: grid; gap: 8px; margin-top: 12px; }
+.pw-plan { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); cursor: pointer; text-align: left; color: var(--text); font: inherit; }
+.pw-plan.on { border-color: var(--accent); }
+.pw-plan .radio { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--muted); flex: none; }
+.pw-plan.on .radio { border-color: var(--accent); background: radial-gradient(var(--accent) 45%, transparent 50%); }

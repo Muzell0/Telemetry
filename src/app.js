@@ -60,7 +60,7 @@ function go(page) {
   if (page === "problems" && !loaded.problems) { loaded.problems = true; loadProblems(); }
   if (page === "updates" && !loaded.updates) { loaded.updates = true; checkUpdates(); }
   if (page === "speed" && !loaded.speed) { loaded.speed = true; showLastSpeed(); loadConnection(); }
-  if (page === "tweaks" && !loaded.tweaks) { loaded.tweaks = true; loadPrivacy(); loadNvCache(); }
+  if (page === "tweaks" && !loaded.tweaks) { loaded.tweaks = true; loadPrivacy(); loadNvCache(); loadPower(); }
   if (page === "space" && spaceView) drawMap();
   if (page === "clean") checkAccount();
 }
@@ -914,6 +914,8 @@ function demo(cmd, args = {}) {
   if (cmd === "sensors") return wait(demoSensors(), 120);
   if (cmd === "privacy_list") return wait(DEMO_PRIVACY.map((x) => ({ ...x })), 200);
   if (cmd === "account_check") return wait(true, 50);
+  if (cmd === "power_plans") return wait(DEMO_PLANS.map((x) => ({ ...x })), 300);
+  if (cmd === "power_plan_set") { DEMO_PLANS.forEach((p) => (p.active = p.guid === args.guid)); return wait(DEMO_PLANS.map((x) => ({ ...x })), 300); }
   if (cmd === "connection") return wait({ links: [{ name: "Wi-Fi", desc: "Intel(R) Wi-Fi 6E AX211 160MHz", wifi: true, speed: 1201000000, ip: "192.168.1.42", gateway: "192.168.1.1", dns: ["192.168.1.1"] }], wifi: { ssid: "Home 5G", signal: 87, radio: "802.11ax", band: "5 GHz" } }, 400);
   if (cmd === "flush_dns") return wait(true, 300);
   if (cmd === "win_status") { const n = Date.now() / 1000; return wait({ last_ok: { title: "2026-12 Cumulative Update for Windows 11 Version 25H2 for x64-based Systems (KB5071234)", when: n - 6 * 86400, ok: true }, failed: [], restart_pending: true, paused_until: null, protection_on: true, restore_points: [{ name: "Windows Update", when: n - 6 * 86400 }, { name: "Installed NVIDIA Graphics Driver", when: n - 19 * 86400 }] }, 700); }
@@ -927,7 +929,7 @@ function demo(cmd, args = {}) {
     shutdowns: [n - 12 * 86400], hardware: 0, hardware_last: 0,
     apps: [{ app: "RobloxPlayerBeta.exe", crashes: 4, hangs: 1, last: n - 86400 }, { app: "Discord.exe", crashes: 0, hangs: 2, last: n - 6 * 86400 }, { app: "explorer.exe", crashes: 1, hangs: 0, last: n - 20 * 86400 }] }, 900); }
   // Add #update to the address to preview the update banner.
-  if (cmd === "app_update_check") return wait({ current: "0.6.3", latest: location.hash.includes("update") ? "0.6.4" : null }, 100);
+  if (cmd === "app_update_check") return wait({ current: "0.6.4", latest: location.hash.includes("update") ? "0.6.5" : null }, 100);
   if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
@@ -994,6 +996,11 @@ function demoSizes() {
   const measured = { "HKLM|Steam": 427 * DGB, "HKCU|Discord": 512 * DMB, "HKLM|Premiere": 9.2 * DGB, "HKLM|Chrome": 702 * DMB, "HKLM|Office": 3.4 * DGB, "HKLM|Zoom": 298 * DMB, "HKLM|VLC": 168 * DMB, "HKLM|7zip": 6.1 * DMB, "HKLM|Vendor": 2.3 * DGB, "HKCU|VSCode": 455 * DMB };
   Object.entries(measured).forEach(([id, size], i) => setTimeout(() => onSize({ id, size }), 300 + i * 120));
 }
+const DEMO_PLANS = [
+  { guid: "381b4222-f694-41f0-9685-ff5bb260df2e", name: "Balanced", active: true },
+  { guid: "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c", name: "High performance", active: false },
+  { guid: "a1841308-3541-4fab-bc81-f71556f20b4a", name: "Power saver", active: false },
+];
 const DEMO_STARTUP = [
   { id: "hkcu|Steam", name: "Steam", command: "\"C:\\Program Files (x86)\\Steam\\steam.exe\" -silent", path: "C:\\Program Files (x86)\\Steam\\steam.exe", publisher: "Valve Corporation", description: "Steam", source: "Starts for you", enabled: true },
   { id: "hkcu|Discord", name: "Discord", command: "C:\\Users\\you\\AppData\\Local\\Discord\\Update.exe --processStart Discord.exe", path: "C:\\Users\\you\\AppData\\Local\\Discord\\Update.exe", publisher: "Discord Inc.", description: "", source: "Starts for you", enabled: true },
@@ -1673,6 +1680,30 @@ function renderProblems() {
     <div class="pb-grid">${card("Sudden shutdowns", sd)}${card("Hardware errors", hw)}</div>
     ${card("Apps that crashed", apps)}`;
 }
+
+/* ---------- power plans ---------- */
+const PLAN_INFO = {
+  "381b4222-f694-41f0-9685-ff5bb260df2e": "Recommended. Speeds up when you need it and saves power when you don't. Modern CPUs boost just as high on this.",
+  "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c": "Keeps the CPU ready at all times. Can smooth out games a little, but uses more power and runs warmer. Not great on a laptop battery.",
+  "a1841308-3541-4fab-bc81-f71556f20b4a": "Slows things down to save battery. Fine for a laptop on the go, not for games.",
+  "e9a42b02-d5df-448d-aa00-03f14749eb61": "Like High performance, but even less power saving. Meant for workstations. Rarely makes a difference in games.",
+};
+let powerPlans = [];
+async function loadPower() {
+  try { powerPlans = (await call("power_plans")) || []; } catch { powerPlans = []; }
+  renderPower();
+}
+function renderPower() {
+  $("#pw-list").innerHTML = powerPlans.map((p) => `<button class="pw-plan ${p.active ? "on" : ""}" data-plan="${esc(p.guid)}">
+    <span class="radio"></span><span><div class="pn">${esc(p.name || "Power plan")}${p.active ? ' <span class="badge good">In use</span>' : ""}</div>
+    <div class="muted small">${esc(PLAN_INFO[p.guid] || "A custom plan, made by you or your PC's maker.")}</div></span></button>`).join("") || '<div class="muted">Couldn\'t read the power plans.</div>';
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-plan]");
+  if (!b || b.classList.contains("on")) return;
+  try { powerPlans = await call("power_plan_set", { guid: b.dataset.plan }); renderPower(); toast("Power plan switched"); }
+  catch (err) { toast(String(err)); }
+});
 
 /* ---------- privacy and tweaks ---------- */
 let privacy = [];

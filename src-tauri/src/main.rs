@@ -6,6 +6,7 @@ mod clean;
 mod mft;
 mod net;
 mod nvidia;
+mod power;
 mod privacy;
 mod problems;
 mod procs;
@@ -47,6 +48,8 @@ fn main() {
             procs::process_end,
             problems::problems,
             battery::battery,
+            power::power_plans,
+            power::power_plan_set,
             net::connection,
             net::flush_dns,
             winsys::win_status,
