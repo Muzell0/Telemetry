@@ -35,7 +35,7 @@
       <div class="nav-label">Settings</div>
       <button class="nav" data-page="tweaks"><span class="dot"></span>Privacy and tweaks</button>
     </nav>
-    <div class="sidebar-foot"><button class="btn primary small hidden" id="upd-btn"></button><span id="app-ver">v0.6.5</span></div>
+    <div class="sidebar-foot"><button class="btn primary small hidden" id="upd-btn"></button><span id="app-ver">v0.6.6</span></div>
   </aside>
 
   <main>
@@ -254,6 +254,7 @@
         <button class="btn ghost" id="st-refresh">Refresh</button>
       </header>
       <div class="note hidden acct-note">Telemetry was opened with another account's admin password. Changes here would go to that account, not yours, so they are locked.</div>
+      <div class="card bt-card hidden" id="bt-card"></div>
       <div class="note st-note">Turning an app off here works like Task Manager: nothing is uninstalled or deleted, it just stops opening on its own. You can still open it yourself, and turn it back on any time. Changes count from your next restart.</div>
       <div class="card un-card">
         <div class="st-head"><span>App</span><span>Starts from</span><span id="st-count"></span></div>
@@ -393,6 +394,11 @@
         <div class="card-title">Power plan</div>
         <div class="muted small">How hard Windows lets your CPU work. Same as Control Panel > Power Options, and you can switch back any time.</div>
         <div id="pw-list" class="pw-list"><div class="muted">Reading power plans...</div></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Hibernation</div>
+        <div id="hb-body"><div class="muted">Checking...</div></div>
       </div>
 
       <div class="card">

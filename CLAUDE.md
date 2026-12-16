@@ -22,7 +22,8 @@ Angelo's Windows PC health app (Tauri v2: Rust backend, plain HTML/CSS/JS fronte
 - Problems (`problems.rs`) and Battery (`battery.rs`) only read: event logs, and `powercfg /batteryreport` written to a temp file that is deleted right after.
 - Windows page (`winsys.rs`): update status and restore points are read only. The only changes are user button presses: make a restore point, turn System Protection on for the Windows drive, open Windows' own screens from `OPENABLE` (ids only). Never delete restore points or turn protection off.
 - Connection (`net.rs`) only reads adapter info; its one action is `ipconfig /flushdns`.
-- Power plans (`power.rs`): only `powercfg /setactive` with a GUID from the current `powercfg /list`. Plans are never created, edited or deleted.
+- Power plans (`power.rs`): only `powercfg /setactive` with a GUID from the current `powercfg /list`. Plans are never created, edited or deleted. Hibernation is only toggled with `powercfg /hibernate on|off` after a confirm; never delete hiberfil.sys by hand.
+- Boot time (`boot.rs`) only reads the Diagnostics-Performance event log.
 - Duplicates (`dupes.rs`) only reads and lists; it never deletes or moves files. It searches the profile (minus AppData) and non-system drives, and skips `SKIP` folders (Windows, programs, game libraries) where identical files are needed.
 - You can type-check the Rust for Windows from Linux with `rustup target add x86_64-pc-windows-msvc` then `cargo check --target x86_64-pc-windows-msvc` in `src-tauri` (no linking, so CI is still the real build).
 - Builds happen on GitHub Actions (`windows-latest`); this repo can't be compiled for Windows from Linux sessions. Push and read the Actions log to check compile errors (`gh run list`, `gh run view --log-failed`).

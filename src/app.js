@@ -60,7 +60,7 @@ function go(page) {
   if (page === "problems" && !loaded.problems) { loaded.problems = true; loadProblems(); }
   if (page === "updates" && !loaded.updates) { loaded.updates = true; checkUpdates(); }
   if (page === "speed" && !loaded.speed) { loaded.speed = true; showLastSpeed(); loadConnection(); }
-  if (page === "tweaks" && !loaded.tweaks) { loaded.tweaks = true; loadPrivacy(); loadNvCache(); loadPower(); }
+  if (page === "tweaks" && !loaded.tweaks) { loaded.tweaks = true; loadPrivacy(); loadNvCache(); loadPower(); loadHib(); }
   if (page === "space" && spaceView) drawMap();
   if (page === "clean") checkAccount();
 }
@@ -801,8 +801,26 @@ const VERDICT = { safe: ["good", "Safe to turn off"], maybe: ["warn", "Your call
 let startupP = null;
 const getStartup = () => (startupP ??= call("startup_list").then((x) => (startupItems = x || [])));
 
+async function loadBoot() {
+  let v = [];
+  try { v = (await call("boot_times")) || []; } catch { /* hidden below */ }
+  const c = $("#bt-card");
+  if (!v.length) { c.classList.add("hidden"); return; }
+  const s = (ms) => Math.round(ms / 1000);
+  const last = v[0], avg = v.reduce((a, b) => a + b.ms, 0) / v.length;
+  const [cls, word] = s(last.ms) <= 30 ? ["good", "Fast"] : s(last.ms) <= 60 ? ["warn", "Okay"] : ["bad", "Slow"];
+  const after = last.after_ms ? ` Of that, ${s(last.after_ms)} s was after you signed in, which is when startup apps load.` : "";
+  const max = Math.max(...v.map((b) => b.ms));
+  const bars = [...v].reverse().map((b) => `<div style="height:${Math.max(8, (b.ms / max) * 100)}%" title="${s(b.ms)} s, ${esc(new Date(b.when * 1000).toLocaleDateString())}"></div>`).join("");
+  c.innerHTML = `<div class="bt-big ${cls}">${s(last.ms)} s</div>
+    <div><div class="pn">${word} start. Your PC took ${s(last.ms)} seconds to start last time.</div>
+    <div class="muted small">Your average over the last ${v.length} starts is ${s(avg)} s.${after}</div></div>
+    <div class="bt-bars" title="Recent starts, oldest to newest">${bars}</div>`;
+  c.classList.remove("hidden");
+}
 async function loadStartup() {
   checkAccount();
+  loadBoot();
   $("#st-list").innerHTML = '<div class="muted un-empty">Reading startup apps...</div>';
   startupP = null;
   try { await getStartup(); } catch (e) { toast(String(e)); }
@@ -915,6 +933,9 @@ function demo(cmd, args = {}) {
   if (cmd === "sensors") return wait(demoSensors(), 120);
   if (cmd === "privacy_list") return wait(DEMO_PRIVACY.map((x) => ({ ...x })), 200);
   if (cmd === "account_check") return wait(true, 50);
+  if (cmd === "hibernation") return wait({ ...DEMO_HIB }, 200);
+  if (cmd === "hibernation_set") { DEMO_HIB.on = args.on; DEMO_HIB.size = args.on ? 12.8 * DGB : 0; return wait({ ...DEMO_HIB }, 500); }
+  if (cmd === "boot_times") { const n = Date.now() / 1000; return wait([41200, 38900, 52300, 44100, 39800, 47600].map((ms, i) => ({ when: n - i * 2 * 86400, ms, after_ms: Math.round(ms * 0.42) })), 400); }
   if (cmd === "dupes_scan") return wait({ files_checked: 48211, cancelled: false, wasted: 15.5 * DGB, groups: [
     { size: 11.8 * DGB, wasted: 11.8 * DGB, paths: ["C:\\Users\\you\\Downloads\\photos-backup.zip", "D:\\Backups\\photos-backup.zip"] },
     { size: 1.9 * DGB, wasted: 3.8 * DGB, paths: ["C:\\Users\\you\\Videos\\Captures\\clip-2026-11-02.mp4", "C:\\Users\\you\\Desktop\\clip-2026-11-02.mp4", "D:\\Clips\\best clip.mp4"] },
@@ -935,7 +956,7 @@ function demo(cmd, args = {}) {
     shutdowns: [n - 12 * 86400], hardware: 0, hardware_last: 0,
     apps: [{ app: "RobloxPlayerBeta.exe", crashes: 4, hangs: 1, last: n - 86400 }, { app: "Discord.exe", crashes: 0, hangs: 2, last: n - 6 * 86400 }, { app: "explorer.exe", crashes: 1, hangs: 0, last: n - 20 * 86400 }] }, 900); }
   // Add #update to the address to preview the update banner.
-  if (cmd === "app_update_check") return wait({ current: "0.6.5", latest: location.hash.includes("update") ? "0.6.6" : null }, 100);
+  if (cmd === "app_update_check") return wait({ current: "0.6.6", latest: location.hash.includes("update") ? "0.6.7" : null }, 100);
   if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
@@ -1002,6 +1023,7 @@ function demoSizes() {
   const measured = { "HKLM|Steam": 427 * DGB, "HKCU|Discord": 512 * DMB, "HKLM|Premiere": 9.2 * DGB, "HKLM|Chrome": 702 * DMB, "HKLM|Office": 3.4 * DGB, "HKLM|Zoom": 298 * DMB, "HKLM|VLC": 168 * DMB, "HKLM|7zip": 6.1 * DMB, "HKLM|Vendor": 2.3 * DGB, "HKCU|VSCode": 455 * DMB };
   Object.entries(measured).forEach(([id, size], i) => setTimeout(() => onSize({ id, size }), 300 + i * 120));
 }
+const DEMO_HIB = { on: true, size: 12.8 * 1024 ** 3 };
 const DEMO_PLANS = [
   { guid: "381b4222-f694-41f0-9685-ff5bb260df2e", name: "Balanced", active: true },
   { guid: "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c", name: "High performance", active: false },
@@ -1745,6 +1767,30 @@ document.addEventListener("click", async (e) => {
   try { powerPlans = await call("power_plan_set", { guid: b.dataset.plan }); renderPower(); toast("Power plan switched"); }
   catch (err) { toast(String(err)); }
 });
+
+/* ---------- hibernation ---------- */
+let hib = null;
+async function loadHib() {
+  try { hib = await call("hibernation"); } catch { hib = null; }
+  renderHib();
+}
+async function renderHib() {
+  if (!hib) { $("#hb-body").innerHTML = '<div class="muted">Couldn\'t read the hibernation setting.</div>'; return; }
+  const laptop = ((await getBattery().catch(() => null))?.batteries || []).length > 0;
+  const text = hib.on
+    ? `Hibernation is on. Windows keeps a file called hiberfil.sys${hib.size ? ` that takes <b>${fmt(hib.size)}</b>` : ""} on your Windows drive. Turning it off deletes that file and gives you the space back. You lose Fast Startup (cold starts get a few seconds slower) and the Hibernate option.${laptop ? " On a laptop, Windows also uses it to save your work when the battery runs out, so think twice." : " Sleep still works as normal."}`
+    : "Hibernation is off, so there's no hiberfil.sys taking space. Turn it back on to get Fast Startup and the Hibernate option back.";
+  $("#hb-body").innerHTML = `<div class="row-between tw-head" style="display:flex;justify-content:space-between;align-items:center;gap:16px"><div class="muted small">${text}</div>
+    <div class="row-gap" style="display:flex;align-items:center;gap:10px;flex:none"><span class="muted small">${hib.on ? "On" : "Off"}</span><input type="checkbox" class="tog" id="hb-tog" ${hib.on ? "checked" : ""} /></div></div>`;
+  $("#hb-tog").onchange = async (e) => {
+    const want = e.target.checked;
+    if (!want && !(await confirmBox("Turn off hibernation?", `This removes hiberfil.sys${hib.size ? ` (${fmt(hib.size)})` : ""} and turns off Fast Startup. You can turn it back on here any time.`, "Turn off"))) { e.target.checked = true; return; }
+    e.target.disabled = true;
+    try { hib = await call("hibernation_set", { on: want }); toast(want ? "Hibernation is on" : `Hibernation is off${hib.size ? "" : ", space freed"}`); }
+    catch (err) { toast(String(err)); }
+    renderHib();
+  };
+}
 
 /* ---------- privacy and tweaks ---------- */
 let privacy = [];

@@ -1,6 +1,8 @@
 //! Power plans: list Windows' power plans and switch the active one, exactly like
 //! Control Panel > Power Options. Only GUIDs from `powercfg /list` can be activated.
 //! Plans are never created, changed or deleted.
+//! Also turns hibernation on or off (powercfg /hibernate), which is what removes or brings
+//! back hiberfil.sys. Nothing else.
 
 use serde::Serialize;
 
@@ -45,6 +47,46 @@ pub async fn power_plan_set(guid: String) -> Result<Vec<Plan>, String> {
             return Err("Windows didn't switch the power plan.".into());
         }
         Ok(parse_list(&crate::util::run_out("powercfg", &["/list"])))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[derive(Serialize, Debug, Default)]
+pub struct Hibernation {
+    pub on: bool,
+    /// Size of hiberfil.sys in bytes (0 when it's gone).
+    pub size: u64,
+}
+
+fn hibernation_now() -> Hibernation {
+    let drive = crate::util::env("SystemDrive");
+    let drive = if drive.is_empty() { "C:".to_string() } else { drive };
+    let size = std::fs::metadata(format!("{drive}\\hiberfil.sys")).map(|m| m.len()).unwrap_or(0);
+    #[allow(unused_mut)]
+    let mut on = size > 0;
+    #[cfg(windows)]
+    if let Ok(k) = winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE).open_subkey(r"SYSTEM\CurrentControlSet\Control\Power") {
+        if let Ok(v) = k.get_value::<u32, _>("HibernateEnabled") {
+            on = v != 0;
+        }
+    }
+    Hibernation { on, size }
+}
+
+#[tauri::command]
+pub async fn hibernation() -> Hibernation {
+    tauri::async_runtime::spawn_blocking(hibernation_now).await.unwrap_or_default()
+}
+
+/// Turn hibernation (and with it the hiberfil.sys file and Fast Startup) on or off.
+#[tauri::command]
+pub async fn hibernation_set(on: bool) -> Result<Hibernation, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if !crate::util::run("powercfg", &["/hibernate", if on { "on" } else { "off" }]) {
+            return Err("Windows didn't change the hibernation setting.".into());
+        }
+        Ok(hibernation_now())
     })
     .await
     .map_err(|e| e.to_string())?

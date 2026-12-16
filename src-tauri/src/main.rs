@@ -2,6 +2,7 @@
 
 mod battery;
 mod bench;
+mod boot;
 mod clean;
 mod dupes;
 mod mft;
@@ -49,9 +50,12 @@ fn main() {
             procs::process_end,
             problems::problems,
             battery::battery,
+            boot::boot_times,
             dupes::dupes_scan,
             dupes::dupes_cancel,
             power::power_plans,
+            power::hibernation,
+            power::hibernation_set,
             power::power_plan_set,
             net::connection,
             net::flush_dns,
