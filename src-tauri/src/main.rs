@@ -5,6 +5,7 @@ mod bench;
 mod boot;
 mod security;
 mod display;
+mod gaming;
 mod clean;
 mod dupes;
 mod mft;
@@ -55,6 +56,8 @@ fn main() {
             boot::boot_times,
             security::security,
             display::displays,
+            gaming::gaming_list,
+            gaming::gaming_set,
             dupes::dupes_scan,
             dupes::dupes_cancel,
             power::power_plans,

@@ -127,7 +127,7 @@ pub fn is_on(current: &[Option<u32>], vals: &[Val]) -> bool {
 }
 
 #[cfg(windows)]
-mod reg {
+pub(crate) mod reg {
     use winreg::enums::{HKEY_CURRENT_USER, KEY_READ, KEY_SET_VALUE};
     use winreg::RegKey;
 
@@ -154,7 +154,7 @@ mod reg {
 }
 
 #[cfg(not(windows))]
-mod reg {
+pub(crate) mod reg {
     pub fn get(_: &str, _: &str) -> Option<u32> {
         None
     }

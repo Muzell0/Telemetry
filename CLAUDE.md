@@ -24,6 +24,7 @@ Angelo's Windows PC health app (Tauri v2: Rust backend, plain HTML/CSS/JS fronte
 - Connection (`net.rs`) only reads adapter info; its one action is `ipconfig /flushdns`.
 - Power plans (`power.rs`): only `powercfg /setactive` with a GUID from the current `powercfg /list`. Plans are never created, edited or deleted. Hibernation is only toggled with `powercfg /hibernate on|off` after a confirm; never delete hiberfil.sys by hand.
 - Boot time (`boot.rs`) only reads the Diagnostics-Performance event log.
+- Gaming switches (`gaming.rs`): only the HKCU values in `switches()` (Settings' Gaming page values), ids from the UI, same-user check like privacy.
 - Screens (`display.rs`) only read display modes (EnumDisplaySettingsW). Never call ChangeDisplaySettings; the UI opens Windows' advanced display settings instead.
 - Security (`security.rs`) only reads Security Center, Defender status and firewall profiles. It never turns anything on or off; the UI only opens Windows Security (`OPENABLE` id `security`).
 - Duplicates (`dupes.rs`) only reads and lists; it never deletes or moves files. It searches the profile (minus AppData) and non-system drives, and skips `SKIP` folders (Windows, programs, game libraries) where identical files are needed.
@@ -33,4 +34,4 @@ Angelo's Windows PC health app (Tauri v2: Rust backend, plain HTML/CSS/JS fronte
 - Linux tests: `cargo test` in `src-tauri` works once the GTK/WebKit dev packages are installed (`libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev`). Set `TELEMETRY_SPEED_TEST_URL` to a local stand-in server to run the speed test end to end.
 
 ## Roadmap (see README)
-v0.2 Space map + Uninstaller, v0.3 Startup/processes + winget updates + speed test + drive benchmark, v0.4 sensors, health score, NVIDIA shader cache cap, privacy toggles: all done. MFT fast Space map scan: done. Next: exact CPU temperature (needs a driver decision).
+v0.2 Space map + Uninstaller, v0.3 Startup/processes + winget updates + speed test + drive benchmark, v0.4 sensors, health score, NVIDIA shader cache cap, privacy toggles: all done. v0.6 to v0.7: updater, startup guide, problems, Windows page, battery, connection, power, duplicates, boot time, security, screens, gaming: done. MFT fast Space map scan: done. Next: exact CPU temperature (needs a driver decision).

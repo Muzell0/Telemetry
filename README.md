@@ -36,6 +36,17 @@ It never touches games, programs, documents, downloads, photos, saves, or browse
 - **Safer on shared PCs:** if Telemetry is opened with someone else's admin password, the privacy and "starts for you" switches lock so they can't change the wrong account, and Clean warns that the caches it finds are that account's.
 - Fixes: App updates no longer says "All up to date" when winget fails, and the speed test no longer reports a busy server as a slow connection.
 
+## What v0.6 and v0.7 add
+- **Self-update:** a signed **Update** button (see Updates below).
+- **Startup apps explained:** each app says what it is and whether turning it off is safe, your call, or best left on. A **boot time** card shows how long your last starts took and how much of that was after sign in.
+- **App updates queue:** updates run one at a time with a progress bar, and checking again mid-update no longer loses track.
+- **Problems:** blue screens (with the stop code in plain English), sudden shutdowns, hardware errors and app crashes from the last 30 days.
+- **Windows page:** Windows Update status, failed updates, pending restarts, restore points (make one, or turn System Protection on), and a **Security** card: antivirus, virus definitions, last scan and firewall.
+- **Specs:** battery health on laptops, graphics driver age, and every screen's refresh rate, with a warning when a 144 or 165 Hz monitor is stuck at 60 Hz.
+- **Your connection:** adapter, link speed, Wi-Fi signal and band, with tips and a **Fix DNS** button, on the Speed test page.
+- **Duplicate finder:** on the Space map. Finds identical big files (10 MB or more) in your folders and other drives, and lists them so you can decide. It never deletes anything.
+- **Privacy and tweaks:** power plan switcher, Game Mode and game recording switches, and a hibernation switch that frees the hiberfil.sys space (and can turn it back on).
+
 ## Updates
 Telemetry checks for a new version when it opens and shows an **Update** button when one is out. Updates are signed: the app only installs an exe that was built and signed by this repo's GitHub Actions, and it never goes back to an older version. This needs the release downloads to be reachable without signing in (a public repo), and the `TELEMETRY_UPDATE_KEY` secret set in the repo's Actions secrets.
 
@@ -64,6 +75,10 @@ The exe asks for admin when it opens, because cleaning system caches and reading
 - `src-tauri/src/sensors.rs` live sensors (performance counters, nvidia-smi, sysinfo)
 - `src-tauri/src/nvidia.rs` NVIDIA shader cache size (NVAPI)
 - `src-tauri/src/privacy.rs` privacy switches
+- `src-tauri/src/updater.rs` signed self-update
+- `src-tauri/src/problems.rs`, `battery.rs`, `boot.rs` event log and battery report readers
+- `src-tauri/src/winsys.rs`, `security.rs` Windows Update, restore points, antivirus and firewall status
+- `src-tauri/src/net.rs`, `power.rs`, `display.rs`, `gaming.rs`, `dupes.rs` connection info, power plans and hibernation, screens, gaming switches, duplicate finder
 - `src-tauri/src/util.rs` PowerShell runner, safe delete, folder sizes
 - `.github/workflows/build.yml` Windows build
 
@@ -72,4 +87,5 @@ The exe asks for admin when it opens, because cleaning system caches and reading
 - v0.3 Startup apps and processes, app updates via winget, speed test, drive benchmark. Done.
 - v0.4 Sensors and a health score, NVIDIA shader cache cap, privacy toggles. Done.
 - v0.5 Fast Space map scan straight from the NTFS Master File Table, live speed test, shared PC safety. Done.
+- v0.6 and v0.7 Self-update, startup guide, problems, Windows page, battery, connection, power plans, duplicates, boot time, security, screens, gaming switches. Done.
 - Later: exact CPU temperature (needs a signed hardware driver, so it's a bigger decision)

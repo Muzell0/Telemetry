@@ -60,7 +60,7 @@ function go(page) {
   if (page === "problems" && !loaded.problems) { loaded.problems = true; loadProblems(); }
   if (page === "updates" && !loaded.updates) { loaded.updates = true; checkUpdates(); }
   if (page === "speed" && !loaded.speed) { loaded.speed = true; showLastSpeed(); loadConnection(); }
-  if (page === "tweaks" && !loaded.tweaks) { loaded.tweaks = true; loadPrivacy(); loadNvCache(); loadPower(); loadHib(); }
+  if (page === "tweaks" && !loaded.tweaks) { loaded.tweaks = true; loadPrivacy(); loadNvCache(); loadPower(); loadHib(); loadGaming(); }
   if (page === "space" && spaceView) drawMap();
   if (page === "clean") checkAccount();
 }
@@ -940,6 +940,8 @@ function demo(cmd, args = {}) {
   if (cmd === "sensors") return wait(demoSensors(), 120);
   if (cmd === "privacy_list") return wait(DEMO_PRIVACY.map((x) => ({ ...x })), 200);
   if (cmd === "account_check") return wait(true, 50);
+  if (cmd === "gaming_list") return wait(DEMO_GAMING.map((x) => ({ ...x })), 200);
+  if (cmd === "gaming_set") { DEMO_GAMING.find((x) => x.id === args.id).on = args.on; return wait(args.on, 150); }
   if (cmd === "hibernation") return wait({ ...DEMO_HIB }, 200);
   if (cmd === "hibernation_set") { DEMO_HIB.on = args.on; DEMO_HIB.size = args.on ? 12.8 * DGB : 0; return wait({ ...DEMO_HIB }, 500); }
   if (cmd === "displays") return wait(location.hash === "#hz" ? [{ name: "LG ULTRAGEAR", width: 2560, height: 1440, hz: 60, max_hz: 165, primary: true }] : [{ name: "LG ULTRAGEAR", width: 2560, height: 1440, hz: 165, max_hz: 165, primary: true }, { name: "DELL P2419H", width: 1920, height: 1080, hz: 60, max_hz: 60, primary: false }], 200);
@@ -965,7 +967,7 @@ function demo(cmd, args = {}) {
     shutdowns: [n - 12 * 86400], hardware: 0, hardware_last: 0,
     apps: [{ app: "RobloxPlayerBeta.exe", crashes: 4, hangs: 1, last: n - 86400 }, { app: "Discord.exe", crashes: 0, hangs: 2, last: n - 6 * 86400 }, { app: "explorer.exe", crashes: 1, hangs: 0, last: n - 20 * 86400 }] }, 900); }
   // Add #update to the address to preview the update banner.
-  if (cmd === "app_update_check") return wait({ current: "0.6.9", latest: location.hash.includes("update") ? "0.6.10" : null }, 100);
+  if (cmd === "app_update_check") return wait({ current: "0.7.0", latest: location.hash.includes("update") ? "0.7.1" : null }, 100);
   if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
@@ -1032,6 +1034,11 @@ function demoSizes() {
   const measured = { "HKLM|Steam": 427 * DGB, "HKCU|Discord": 512 * DMB, "HKLM|Premiere": 9.2 * DGB, "HKLM|Chrome": 702 * DMB, "HKLM|Office": 3.4 * DGB, "HKLM|Zoom": 298 * DMB, "HKLM|VLC": 168 * DMB, "HKLM|7zip": 6.1 * DMB, "HKLM|Vendor": 2.3 * DGB, "HKCU|VSCode": 455 * DMB };
   Object.entries(measured).forEach(([id, size], i) => setTimeout(() => onSize({ id, size }), 300 + i * 120));
 }
+const DEMO_GAMING = [
+  { id: "game_mode", title: "Game Mode", detail: "Gives the game you're playing priority and holds back Windows Update restarts while you play.", best: true, on: true },
+  { id: "bg_record", title: "Record what happened", detail: "Keeps recording the last few minutes of every game so you can save a clip later. Costs some speed the whole time you play.", best: false, on: true },
+  { id: "game_bar_capture", title: "Game Bar clips and screenshots", detail: "Lets Win+Alt+R and Win+G record clips. If you record with the NVIDIA app, AMD or Steam instead, you can turn this off.", best: null, on: true },
+];
 const DEMO_HIB = { on: true, size: 12.8 * 1024 ** 3 };
 const DEMO_PLANS = [
   { guid: "381b4222-f694-41f0-9685-ff5bb260df2e", name: "Balanced", active: true },
@@ -1830,6 +1837,31 @@ document.addEventListener("click", async (e) => {
   if (!b || b.classList.contains("on")) return;
   try { powerPlans = await call("power_plan_set", { guid: b.dataset.plan }); renderPower(); toast("Power plan switched"); }
   catch (err) { toast(String(err)); }
+});
+
+/* ---------- gaming switches ---------- */
+let gaming = [];
+async function loadGaming() {
+  try { gaming = (await call("gaming_list")) || []; } catch (e) { toast(String(e)); }
+  renderGaming();
+}
+function renderGaming() {
+  $("#gm-list").innerHTML = gaming.map((g) => {
+    const tip = g.best == null ? "" : g.best === g.on ? `<span class="pv-state good">${g.on ? "On" : "Off"}, good for games</span>` : `<span class="pv-state warn">Best ${g.best ? "on" : "off"} for games</span>`;
+    return `<div class="pv-row">
+      <div class="pv-text"><div class="pv-title">${esc(g.title)}</div><div class="muted small">${esc(g.detail)}</div></div>
+      ${tip || `<span class="pv-state muted">${g.on ? "On" : "Off"}</span>`}
+      <input type="checkbox" class="tog" data-gm="${esc(g.id)}" ${g.on ? "checked" : ""} />
+    </div>`;
+  }).join("") || '<div class="muted">No settings found.</div>';
+}
+document.addEventListener("change", async (e) => {
+  const t = e.target.closest("[data-gm]");
+  if (!t) return;
+  t.disabled = true;
+  const g = gaming.find((x) => x.id === t.dataset.gm);
+  try { g.on = await call("gaming_set", { id: g.id, on: t.checked }); } catch (err) { toast(String(err)); }
+  renderGaming();
 });
 
 /* ---------- hibernation ---------- */
