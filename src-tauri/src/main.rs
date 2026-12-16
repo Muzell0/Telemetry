@@ -7,6 +7,7 @@ mod security;
 mod display;
 mod gaming;
 mod devices;
+mod wake;
 mod clean;
 mod dupes;
 mod mft;
@@ -58,6 +59,7 @@ fn main() {
             security::security,
             display::displays,
             devices::device_problems,
+            wake::wake_info,
             problems::memory_test,
             gaming::gaming_list,
             gaming::gaming_set,

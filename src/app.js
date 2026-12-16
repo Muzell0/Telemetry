@@ -44,11 +44,75 @@ function confirmBox(title, body, yes = "Yes", { no = "Cancel", wide = false } = 
   });
 }
 
-/* ---------- navigation ---------- */
+/* ---------- settings (saved on this PC) ---------- */
+const SETTINGS_DEFAULT = { simple: false, start: "overview", units: "C", autoUpdate: true, hidden: [] };
+let settings = (() => {
+  try { return { ...SETTINGS_DEFAULT, ...JSON.parse(localStorage.getItem("settings") || "{}") }; } catch { return { ...SETTINGS_DEFAULT }; }
+})();
+function saveSettings() { localStorage.setItem("settings", JSON.stringify(settings)); }
+/** A temperature in the chosen unit, from Celsius. */
+const deg = (c) => (settings.units === "F" ? Math.round(c * 9 / 5 + 32) + "°F" : Math.round(c) + "°C");
+
+/* ---------- navigation: groups in the sidebar, tabs inside each group ---------- */
+const GROUPS = [
+  { id: "overview", label: "Overview", pages: [["overview", "Overview"]] },
+  { id: "space", label: "Free up space", pages: [["clean", "Clean"], ["space", "Space map"], ["uninstall", "Uninstall"]] },
+  { id: "speed", label: "Speed up", pages: [["startup", "Startup apps"], ["procs", "Processes"], ["updates", "App updates"]] },
+  { id: "health", label: "Health", pages: [["problems", "Problems"], ["windows", "Windows and security"], ["drives", "Drives"]] },
+  { id: "hardware", label: "Hardware", pages: [["specs", "Specs"], ["sensors", "Sensors"]] },
+  { id: "internet", label: "Internet", pages: [["speed", "Speed test"]] },
+  { id: "tweaks", label: "Tweaks", pages: [["privacy", "Privacy"], ["gaming", "Gaming"], ["power", "Power"]] },
+  { id: "settings", label: "Settings", pages: [["settings", "Settings"]] },
+];
+// Pages hidden by Simple view.
+const ADVANCED = new Set(["procs", "sensors", "space", "gaming", "power"]);
+// Old page names that links still use.
+const ALIASES = { tweaks: "privacy" };
+const visiblePages = (g) => g.pages.filter(([p]) => !(settings.simple && ADVANCED.has(p)));
+const groupOf = (page) => GROUPS.find((g) => g.pages.some(([p]) => p === page));
+const lastInGroup = {};
+let currentPage = "overview";
+function renderNav() {
+  $("#nav").innerHTML = GROUPS.filter((g) => visiblePages(g).length).map((g) =>
+    `${g.id === "settings" ? '<div class="nav-gap"></div>' : ""}<button class="nav" data-group="${g.id}"><span class="dot"></span>${esc(g.label)}</button>`).join("");
+  markNav();
+}
+function markNav() {
+  const g = groupOf(currentPage);
+  $$(".nav[data-group]").forEach((n) => n.classList.toggle("active", n.dataset.group === g?.id));
+  const pages = g ? visiblePages(g) : [];
+  $("#tabs").classList.toggle("hidden", pages.length < 2);
+  $("#tabs").innerHTML = pages.map(([p, l]) => `<button class="tab ${p === currentPage ? "active" : ""}" data-tab="${p}">${esc(l)}</button>`).join("");
+  markWorking();
+}
+// Pages with something running show a pulsing dot on their group and tab.
+const working = new Set();
+function setWorking(page, on) { on ? working.add(page) : working.delete(page); markWorking(); }
+function markWorking() {
+  $$(".nav[data-group]").forEach((n) => n.classList.toggle("working", GROUPS.find((g) => g.id === n.dataset.group).pages.some(([p]) => working.has(p))));
+  $$("#tabs [data-tab]").forEach((t) => t.classList.toggle("working", working.has(t.dataset.tab)));
+}
+$("#nav").addEventListener("click", (e) => {
+  const n = e.target.closest("[data-group]");
+  if (!n) return;
+  const g = GROUPS.find((x) => x.id === n.dataset.group);
+  const vis = visiblePages(g).map(([p]) => p);
+  go(vis.includes(lastInGroup[g.id]) ? lastInGroup[g.id] : vis[0]);
+});
+$("#tabs").addEventListener("click", (e) => {
+  const t = e.target.closest("[data-tab]");
+  if (t) go(t.dataset.tab);
+});
+
 const loaded = {};
 function go(page) {
-  $$(".nav").forEach((n) => n.classList.toggle("active", n.dataset.page === page));
+  page = ALIASES[page] || page;
+  if (!groupOf(page)) page = "overview";
+  currentPage = page;
+  lastInGroup[groupOf(page).id] = page;
+  markNav();
   $$(".page").forEach((p) => p.classList.toggle("active", p.id === "page-" + page));
+  $("main").scrollTop = 0;
   if (page === "drives" && !loaded.drives) { loaded.drives = true; renderDrives(); }
   if (page === "specs" && !loaded.specs) { loaded.specs = true; renderSpecs(); }
   if (page === "space" && !loaded.space) { loaded.space = true; renderSpaceStart(); }
@@ -60,11 +124,13 @@ function go(page) {
   if (page === "problems" && !loaded.problems) { loaded.problems = true; loadProblems(); }
   if (page === "updates" && !loaded.updates) { loaded.updates = true; checkUpdates(); }
   if (page === "speed" && !loaded.speed) { loaded.speed = true; showLastSpeed(); loadConnection(); }
-  if (page === "tweaks" && !loaded.tweaks) { loaded.tweaks = true; loadPrivacy(); loadNvCache(); loadPower(); loadHib(); loadGaming(); }
+  if (page === "privacy" && !loaded.privacy) { loaded.privacy = true; loadPrivacy(); }
+  if (page === "gaming" && !loaded.gaming) { loaded.gaming = true; loadGaming(); loadNvCache(); checkAccount(); }
+  if (page === "power" && !loaded.power) { loaded.power = true; loadPower(); loadHib(); loadWake(); }
+  if (page === "settings") renderSettings();
   if (page === "space" && spaceView) drawMap();
   if (page === "clean") checkAccount();
 }
-$$(".nav[data-page]").forEach((n) => (n.onclick = () => go(n.dataset.page)));
 document.addEventListener("click", (e) => {
   const g = e.target.closest("[data-goto]");
   if (g) go(g.dataset.goto);
@@ -138,7 +204,7 @@ async function renderOverview() {
     $("#ov-health").innerHTML = ds.map((d) => {
       const h = healthOf(d);
       return `<div class="health-chip" data-goto="drives"><span class="pct ${h.cls}">${h.label}</span>
-        <div><div>${esc(d.name)}</div><div class="muted small">${esc(kind(d))}${d.temp ? " · " + d.temp + "°C" : ""}</div></div></div>`;
+        <div><div>${esc(d.name)}</div><div class="muted small">${esc(kind(d))}${d.temp ? " · " + deg(d.temp) : ""}</div></div></div>`;
     }).join("") || '<div class="muted">Could not read drive health</div>';
   });
 }
@@ -329,7 +395,7 @@ async function renderDrives() {
     const ssd = nvme || (d.media || "").toUpperCase() === "SSD";
     const statusCls = (d.health || "").toLowerCase() === "healthy" ? "good" : (d.health || "").toLowerCase() === "warning" ? "warn" : "bad";
     const stats = [
-      ["Temperature", d.temp ? `<span class="${tempCls(d.temp, nvme)}">${d.temp}°C</span>${d.tempMax ? ` <span class="muted small">max ${d.tempMax}°C</span>` : ""}` : "Not reported"],
+      ["Temperature", d.temp ? `<span class="${tempCls(d.temp, nvme)}">${deg(d.temp)}</span>${d.tempMax ? ` <span class="muted small">max ${deg(d.tempMax)}</span>` : ""}` : "Not reported"],
       ["Powered on", age(d.hours) || "Not reported"],
       ["Read errors", d.readErrors ?? "Not reported"],
       ["Write errors", d.writeErrors ?? "Not reported"],
@@ -976,6 +1042,7 @@ function demo(cmd, args = {}) {
   if (cmd === "account_check") return wait(true, 50);
   if (cmd === "gaming_list") return wait(DEMO_GAMING.map((x) => ({ ...x })), 200);
   if (cmd === "gaming_set") { DEMO_GAMING.find((x) => x.id === args.id).on = args.on; return wait(args.on, 150); }
+  if (cmd === "wake_info") { const n = Date.now() / 1000; return wait({ wakes: [{ when: n - 3600 * 9, source: "Device -HID-compliant mouse" }, { when: Math.floor(n / 86400) * 86400 - 86400 + 3 * 3600, source: "Timer - Windows will execute 'NT TASK\\Microsoft\\Windows\\UpdateOrchestrator\\Reboot' scheduled task" }, { when: n - 86400 * 2, source: "Power Button" }], armed: ["HID Keyboard Device", "HID-compliant mouse", "Intel(R) Ethernet Connection (17) I219-V"] }, 400); }
   if (cmd === "hibernation") return wait({ ...DEMO_HIB }, 200);
   if (cmd === "hibernation_set") { DEMO_HIB.on = args.on; DEMO_HIB.size = args.on ? 12.8 * DGB : 0; return wait({ ...DEMO_HIB }, 500); }
   if (cmd === "memory_test") return wait(location.hash === "#ramfail" ? { when: Date.now() / 1000 - 4 * 86400, errors: true } : location.hash === "#ramok" ? { when: Date.now() / 1000 - 30 * 86400, errors: false } : null, 300);
@@ -1003,7 +1070,7 @@ function demo(cmd, args = {}) {
     shutdowns: [n - 12 * 86400], hardware: 0, hardware_last: 0,
     apps: [{ app: "RobloxPlayerBeta.exe", crashes: 4, hangs: 1, last: n - 86400 }, { app: "Discord.exe", crashes: 0, hangs: 2, last: n - 6 * 86400 }, { app: "explorer.exe", crashes: 1, hangs: 0, last: n - 20 * 86400 }] }, 900); }
   // Add #update to the address to preview the update banner.
-  if (cmd === "app_update_check") return wait({ current: "0.7.6", latest: location.hash.includes("update") ? "0.7.7" : null }, 100);
+  if (cmd === "app_update_check") return wait({ current: "0.8.0", latest: location.hash.includes("update") ? "0.8.1" : null }, 100);
   if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
@@ -1187,7 +1254,7 @@ const upBusy = () => upAllRunning || Object.values(upState).some((s) => s.busy |
 /* Progress card, locked buttons and the pulsing sidebar dot while updates run. */
 function renderUpProgress() {
   const busy = upBusy();
-  $('.nav[data-page="updates"]').classList.toggle("working", busy);
+  setWorking("updates", busy);
   $("#up-check").disabled = busy || $("#up-check").dataset.checking === "1";
   $("#up-check").title = busy ? "Wait for the updates to finish first" : "";
   const now = (updates || []).find((u) => upState[u.id]?.busy);
@@ -1525,7 +1592,7 @@ function renderSensors(s) {
     if (g.power != null) bits.push(`${Math.round(g.power)} W${g.power_limit ? " of " + Math.round(g.power_limit) + " W" : ""}`);
     if (g.clock != null) bits.push(ghz(g.clock));
     if (g.load != null) tiles.push([k, s.gpus.length > 1 ? `GPU ${i + 1}` : "GPU", Math.round(g.load) + "%", bits.join(" · ") || g.name, push(k, g.load), 100, (v) => Math.round(v) + "%"]);
-    if (g.temp != null) tiles.push([k + "t", "GPU temperature", Math.round(g.temp) + "°C", g.name, push(k + "t", g.temp), null, (v) => Math.round(v) + "°C", tempClass(g.temp, 85, 75)]);
+    if (g.temp != null) tiles.push([k + "t", "GPU temperature", deg(g.temp), g.name, push(k + "t", g.temp), null, deg, tempClass(g.temp, 85, 75)]);
     if (g.vram_used != null) {
       const sub = g.vram_total ? `${fmt(g.vram_used)} of ${fmt(g.vram_total)}` : fmt(g.vram_used);
       const pct = g.vram_total ? (g.vram_used / g.vram_total) * 100 : null;
@@ -1551,7 +1618,7 @@ function renderSensors(s) {
   if (s.board_temp != null) temps.push(["Board sensor (rough)", s.board_temp, tempClass(s.board_temp, 90, 75)]);
   getDrives().then((ds) => {
     arr(ds).forEach((d) => d.temp && temps.push([d.name, d.temp, tempCls(d.temp, (d.bus || "").toUpperCase() === "NVME")]));
-    $("#sn-temps").innerHTML = temps.map(([n, t, c]) => `<div class="temp-chip"><div class="small">${esc(n)}</div><div class="t ${c}">${Math.round(t)}°C</div></div>`).join("") || '<div class="muted">No temperature sensors found.</div>';
+    $("#sn-temps").innerHTML = temps.map(([n, t, c]) => `<div class="temp-chip"><div class="small">${esc(n)}</div><div class="t ${c}">${deg(t)}</div></div>`).join("") || '<div class="muted">No temperature sensors found.</div>';
   });
 }
 let snFormats = {};
@@ -1670,7 +1737,7 @@ async function healthChecks() {
     if (life != null && life < 50) out.push([15, `${d.name} is worn`, `${life}% life left. Plan to replace it.`, "drives"]);
     else if (life != null && life < 80) out.push([4, `${d.name} has some wear`, `${life}% life left.`, "drives"]);
     const nvme = (d.bus || "").toUpperCase() === "NVME";
-    if (d.temp && d.temp >= (nvme ? 70 : 55)) out.push([5, `${d.name} is running hot`, `${d.temp}°C. Check the airflow around it.`, "drives"]);
+    if (d.temp && d.temp >= (nvme ? 70 : 55)) out.push([5, `${d.name} is running hot`, `${deg(d.temp)}. Check the airflow around it.`, "drives"]);
     if ((d.readErrors || 0) + (d.writeErrors || 0) > 0) out.push([8, `${d.name} has read or write errors`, "Keep a backup of what's on it.", "drives"]);
   }
   if (Array.isArray(st)) {
@@ -1706,11 +1773,21 @@ async function healthChecks() {
 
 let healthBusy = false;
 let lastHealth = null;
+// Tips are hidden by their title with the numbers taken out, so "12 apps" and "13 apps" stay hidden together.
+const tipKey = (t) => t.replace(/[\d.,]+/g, "#").trim();
+document.addEventListener("click", (e) => {
+  const h = e.target.closest("[data-hide]");
+  if (!h) return;
+  if (!settings.hidden.includes(h.dataset.hide)) settings.hidden.push(h.dataset.hide);
+  saveSettings();
+  renderHealth();
+  toast("Hidden. You can show it again in Settings.");
+});
 async function renderHealth() {
   if (healthBusy) { renderHealth.again = true; return; }
   healthBusy = true;
   try {
-    const checks = await healthChecks();
+    const checks = (await healthChecks()).filter((c) => !settings.hidden.includes(tipKey(c[1])));
     const score = Math.max(0, 100 - checks.reduce((a, c) => a + c[0], 0));
     const [label, cls] = score >= 90 ? ["Great shape", "good"] : score >= 75 ? ["Good, with a few things to fix", "good"] : score >= 50 ? ["Needs a tune up", "warn"] : ["Needs attention", "bad"];
     lastHealth = { score, label, checks };
@@ -1719,7 +1796,7 @@ async function renderHealth() {
     $("#hs-ring").innerHTML = `<svg viewBox="0 0 132 132"><circle class="bg" cx="66" cy="66" r="54" fill="none" stroke-width="12" /><circle class="fg" cx="66" cy="66" r="54" fill="none" stroke-width="12" stroke-linecap="round" stroke="${color}" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - score / 100)}" /></svg><div class="hs-num"><b>${score}</b><span class="muted small">of 100</span></div>`;
     $("#hs-title").textContent = label;
     $("#hs-list").innerHTML = checks.length
-      ? checks.slice(0, 6).map(([pts, t, d, page]) => `<div class="hs-item"><span class="hs-pts warn">-${pts}</span><div class="hs-t"><div>${esc(t)}</div><div class="muted small">${esc(d)}</div></div>${page ? `<button class="btn ghost small" data-goto="${page}">Fix</button>` : ""}</div>`).join("")
+      ? checks.slice(0, 6).map(([pts, t, d, page]) => `<div class="hs-item"><span class="hs-pts warn">-${pts}</span><div class="hs-t"><div>${esc(t)}</div><div class="muted small">${esc(d)}</div></div>${page ? `<button class="btn ghost small" data-goto="${page}">Fix</button>` : ""}<button class="hs-hide" title="Hide this tip" data-hide="${esc(tipKey(t))}">&times;</button></div>`).join("")
       : '<div class="hs-ok">Nothing to fix right now. Check app updates and run a junk scan for the full picture.</div>';
   } finally {
     healthBusy = false;
@@ -1746,7 +1823,7 @@ async function buildReport() {
   }
   if (specsText) L.push("", "Specs:", ...specsText.split("\n").map((x) => "  " + x));
   if (ov?.drives?.length) L.push("", "Space:", ...ov.drives.map((d) => `  ${d.letter} ${fmt(d.free)} free of ${fmt(d.total)}`));
-  if (Array.isArray(ds) && ds.length) L.push("", "Drive health:", ...ds.map((d) => `  ${d.name} (${[d.media, d.bus].filter(Boolean).join(" ")}): ${d.health}${d.wear != null ? `, ${100 - d.wear}% life left` : ""}${d.temp ? `, ${d.temp} C` : ""}${(d.readErrors || 0) + (d.writeErrors || 0) ? `, ${(d.readErrors || 0) + (d.writeErrors || 0)} read/write errors` : ""}`));
+  if (Array.isArray(ds) && ds.length) L.push("", "Drive health:", ...ds.map((d) => `  ${d.name} (${[d.media, d.bus].filter(Boolean).join(" ")}): ${d.health}${d.wear != null ? `, ${100 - d.wear}% life left` : ""}${d.temp ? `, ${deg(d.temp)}` : ""}${(d.readErrors || 0) + (d.writeErrors || 0) ? `, ${(d.readErrors || 0) + (d.writeErrors || 0)} read/write errors` : ""}`));
   if (pb?.read) {
     L.push("", `Problems in the last ${pb.days} days:`);
     L.push(`  Blue screens: ${pb.blue_screens.length}${pb.blue_screens.length ? " (" + pb.blue_screens.slice(0, 5).map((b) => `${b.name || b.code} ${when(b.when)}`).join("; ") + ")" : ""}`);
@@ -2029,6 +2106,30 @@ document.addEventListener("change", async (e) => {
   renderGaming();
 });
 
+/* ---------- what wakes the PC ---------- */
+function wakeSource(src) {
+  const t = (src || "").replace(/^\s*(Device|Timer)\s*-\s*/i, "").trim();
+  if (!src) return "Unknown";
+  if (/power button/i.test(src)) return "Power button";
+  if (/^\s*timer/i.test(src)) {
+    const task = (src.match(/'([^']+)'/)?.[1] || "").split("\\").filter(Boolean).slice(-2).join(", ");
+    return /updateorchestrator|windowsupdate/i.test(src) ? "Windows Update (to install updates)" : task ? `A scheduled task (${task})` : "A scheduled task";
+  }
+  return t || src;
+}
+async function loadWake() {
+  let w = null;
+  try { w = await call("wake_info"); } catch { /* shown below */ }
+  if (!w) { $("#wk-body").innerHTML = '<div class="muted">Couldn\'t read this.</div>'; return; }
+  const night = w.wakes.filter((x) => { const h = new Date(x.when * 1000).getHours(); return h < 6; });
+  const rows = w.wakes.slice(0, 6).map((x) => `<div class="pb-row"><div>${esc(wakeSource(x.source))}</div><div class="muted small">${esc(when(x.when))}</div></div>`).join("");
+  $("#wk-body").innerHTML = `
+    ${w.wakes.length ? `<div class="muted small">Recent wake ups from sleep and what caused them.</div><div style="margin-top:6px">${rows}</div>` : '<div class="muted">No wake ups from sleep recorded recently.</div>'}
+    ${night.length ? `<div class="note">Your PC woke up ${night.length === 1 ? "once" : night.length + " times"} in the middle of the night. A mouse, a network adapter or a Windows maintenance timer is the usual cause.</div>` : ""}
+    ${w.armed.length ? `<div class="muted small" style="margin-top:12px">Devices allowed to wake your PC: ${w.armed.map(esc).join(", ")}. To stop one, open it in Device Manager, go to Power Management and untick "Allow this device to wake the computer".</div>` : ""}
+    <div class="ws-actions"><button class="btn ghost small" data-openwin="devices">Open Device Manager</button></div>`;
+}
+
 /* ---------- hibernation ---------- */
 let hib = null;
 async function loadHib() {
@@ -2169,6 +2270,56 @@ async function installAppUpdate() {
 $("#upd-btn").onclick = installAppUpdate;
 document.addEventListener("click", (e) => { if (e.target.closest("[data-update]")) installAppUpdate(); });
 
+/* ---------- settings page ---------- */
+function renderSettings() {
+  $("#set-simple").checked = settings.simple;
+  $("#set-units").value = settings.units;
+  $("#set-autoupd").checked = settings.autoUpdate;
+  $("#set-start").innerHTML = GROUPS.filter((g) => g.id !== "settings").map((g) => `<option value="${g.pages[0][0]}">${esc(g.label)}</option>`).join("");
+  $("#set-start").value = GROUPS.some((g) => g.pages[0][0] === settings.start) ? settings.start : "overview";
+  $("#set-ver").textContent = `You have ${$("#app-ver").textContent}.`;
+  $("#set-hidden").innerHTML = settings.hidden.length
+    ? settings.hidden.map((h, i) => `<div class="pb-row"><div>${esc(h)}</div><button class="btn ghost small" data-unhide="${i}">Show again</button></div>`).join("")
+    : '<div class="muted small">None hidden.</div>';
+}
+$("#set-simple").onchange = (e) => {
+  settings.simple = e.target.checked; saveSettings(); renderNav();
+  toast(settings.simple ? "Simple view on" : "Simple view off");
+};
+$("#set-units").onchange = (e) => {
+  settings.units = e.target.value; saveSettings();
+  loaded.drives = false; // redrawn with the new unit next time
+  renderOverview();
+};
+$("#set-start").onchange = (e) => { settings.start = e.target.value; saveSettings(); };
+$("#set-autoupd").onchange = (e) => { settings.autoUpdate = e.target.checked; saveSettings(); };
+$("#set-check").onclick = async () => {
+  const b = $("#set-check");
+  b.disabled = true; b.textContent = "Checking...";
+  await checkAppUpdate();
+  b.disabled = false; b.textContent = "Check now";
+  toast(appUpdate ? `Version ${appUpdate} is ready. Use the Update button.` : "You have the newest version.");
+};
+document.addEventListener("click", async (e) => {
+  const u = e.target.closest("[data-unhide]");
+  if (u) { settings.hidden.splice(+u.dataset.unhide, 1); saveSettings(); renderSettings(); renderHealth(); return; }
+  const f = e.target.closest("[data-forget]");
+  if (f) {
+    const key = f.dataset.forget;
+    if (!(await confirmBox("Clear this?", "Telemetry forgets these saved results. Nothing else on your PC changes.", "Clear"))) return;
+    Object.keys(localStorage).filter((k) => k === key || k.startsWith(key + ":")).forEach((k) => localStorage.removeItem(k));
+    if (key === "speedHistory") renderSpeedHistory();
+    toast("Cleared");
+  }
+});
+$("#set-reset").onclick = async () => {
+  if (!(await confirmBox("Reset all settings?", "Simple view, start page, temperature unit, update checks and hidden tips go back to how they were at first. Saved history stays.", "Reset"))) return;
+  settings = { ...SETTINGS_DEFAULT, hidden: [] }; saveSettings(); renderNav(); renderSettings(); renderHealth();
+  toast("Settings reset");
+};
+
 /* ---------- start (last, so all demo data above is ready) ---------- */
+renderNav();
 renderOverview();
-setTimeout(checkAppUpdate, DEMO ? 300 : 4000);
+go(DEMO && location.hash.startsWith("#page=") ? location.hash.slice(6) : settings.start);
+if (settings.autoUpdate) setTimeout(checkAppUpdate, DEMO ? 300 : 4000);

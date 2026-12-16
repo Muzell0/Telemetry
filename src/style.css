@@ -396,3 +396,13 @@ input[type=checkbox].tog:disabled { opacity: 0.5; cursor: wait; }
 .sh-bar { flex: 1; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.06); overflow: hidden; }
 .sh-bar > div { height: 100%; border-radius: 4px; background: linear-gradient(90deg, #4ad6ff, #a66bff); }
 #sh-card { margin-top: 14px; }
+
+/* group tabs */
+.tabs { display: flex; gap: 4px; margin: -6px 0 18px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.tab { background: none; border: 0; color: var(--muted); padding: 9px 14px; cursor: pointer; font: inherit; border-bottom: 2px solid transparent; margin-bottom: -1px; display: flex; align-items: center; gap: 8px; }
+.tab:hover { color: var(--text); }
+.tab.active { color: var(--text); border-bottom-color: var(--accent); }
+.tab.working::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: pulse 1s ease-in-out infinite; }
+.nav-gap { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+.hs-hide { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 18px; line-height: 1; padding: 4px 6px; border-radius: 6px; opacity: 0.5; }
+.hs-hide:hover { opacity: 1; background: var(--panel-2); color: var(--text); }

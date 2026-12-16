@@ -8,6 +8,7 @@ Angelo's Windows PC health app (Tauri v2: Rust backend, plain HTML/CSS/JS fronte
 - Deleting must never follow junctions or symlinks (use `util::remove_path` / `util::clear_inside`).
 - The app runs as admin (`src-tauri/app.manifest`, requireAdministrator). Helper processes must stay hidden (`util::ps`, `util::run` use CREATE_NO_WINDOW).
 - UI copy: short, plain words, no jargon without a one-line explanation. No em dashes or en dashes anywhere.
+- Navigation: the sidebar shows `GROUPS` (in `src/app.js`), each with tabs for its pages. New pages go into a group; mark technical ones in `ADVANCED` so Simple view hides them. App settings live in localStorage (`settings`), never on the Rust side. In demo, `#page=<id>` opens a page.
 - The UI must keep working in a plain browser with demo data (`demo()` in `src/app.js`) so it can be previewed and screenshotted without Windows.
 - Uninstall (`src-tauri/src/uninstall.rs`): the registry is read only, never written or deleted. Programs are removed only by their own uninstaller after a confirm. The leftover sweep only removes the program's InstallLocation, only after the entry is gone, only after `leftovers` showed every path, and only if `folder_problem()` passes (no system, profile or shared folders, nothing another installed program uses). Keep those checks in the Rust side, not just the UI.
 - Startup apps (`startup.rs`): turning an app off only writes its `StartupApproved` flag (what Task Manager does). Never edit or delete Run entries, shortcuts or programs. Scheduled tasks are only enabled or disabled, never deleted, and `\Microsoft\` tasks are never touched.
@@ -24,6 +25,7 @@ Angelo's Windows PC health app (Tauri v2: Rust backend, plain HTML/CSS/JS fronte
 - Connection (`net.rs`) only reads adapter info; its one action is `ipconfig /flushdns`.
 - Power plans (`power.rs`): only `powercfg /setactive` with a GUID from the current `powercfg /list`. Plans are never created, edited or deleted. Hibernation is only toggled with `powercfg /hibernate on|off` after a confirm; never delete hiberfil.sys by hand.
 - Boot time (`boot.rs`) only reads the Diagnostics-Performance event log.
+- Wake ups (`wake.rs`) only read the Power-Troubleshooter log and `powercfg /devicequery wake_armed`; nothing is disarmed from Telemetry.
 - Devices (`devices.rs`) only reads Win32_PnPEntity; the UI only opens Device Manager.
 - Gaming switches (`gaming.rs`): only the HKCU values in `switches()` (Settings' Gaming page values), ids from the UI, same-user check like privacy. Mouse acceleration only via SPI_SETMOUSE to (6,10,1) or (0,0,0).
 - Screens (`display.rs`) only read display modes (EnumDisplaySettingsW). Never call ChangeDisplaySettings; the UI opens Windows' advanced display settings instead.

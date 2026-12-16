@@ -15,30 +15,12 @@
         <div class="brand-sub">PC health</div>
       </div>
     </div>
-    <nav>
-      <button class="nav active" data-page="overview"><span class="dot"></span>Overview</button>
-      <div class="nav-label">Clean up</div>
-      <button class="nav" data-page="clean"><span class="dot"></span>Clean</button>
-      <button class="nav" data-page="space"><span class="dot"></span>Space map</button>
-      <button class="nav" data-page="uninstall"><span class="dot"></span>Uninstall</button>
-      <div class="nav-label">Speed up</div>
-      <button class="nav" data-page="startup"><span class="dot"></span>Startup apps</button>
-      <button class="nav" data-page="procs"><span class="dot"></span>Processes</button>
-      <button class="nav" data-page="updates"><span class="dot"></span>App updates</button>
-      <div class="nav-label">Check</div>
-      <button class="nav" data-page="drives"><span class="dot"></span>Drives</button>
-      <button class="nav" data-page="specs"><span class="dot"></span>Specs</button>
-      <button class="nav" data-page="sensors"><span class="dot"></span>Sensors</button>
-      <button class="nav" data-page="problems"><span class="dot"></span>Problems</button>
-      <button class="nav" data-page="windows"><span class="dot"></span>Windows</button>
-      <button class="nav" data-page="speed"><span class="dot"></span>Speed test</button>
-      <div class="nav-label">Settings</div>
-      <button class="nav" data-page="tweaks"><span class="dot"></span>Privacy and tweaks</button>
-    </nav>
-    <div class="sidebar-foot"><button class="btn primary small hidden" id="upd-btn"></button><span id="app-ver">v0.7.6</span></div>
+    <nav id="nav"></nav>
+    <div class="sidebar-foot"><button class="btn primary small hidden" id="upd-btn"></button><span id="app-ver">v0.8.0</span></div>
   </aside>
 
   <main>
+    <div class="tabs hidden" id="tabs"></div>
     <!-- OVERVIEW -->
     <section class="page active" id="page-overview">
       <header class="page-head">
@@ -380,12 +362,11 @@
       </div>
     </section>
     <!-- PRIVACY AND TWEAKS -->
-    <section class="page" id="page-tweaks">
+    <section class="page" id="page-privacy">
       <header class="page-head">
-        <h1>Privacy and tweaks</h1>
-        <p class="muted">Switch off what Windows tracks and advertises, and keep the graphics cache in check.</p>
+        <h1>Privacy</h1>
+        <p class="muted">Switch off what Windows tracks and advertises.</p>
       </header>
-
       <div class="card">
         <div class="row-between tw-head">
           <div>
@@ -397,27 +378,75 @@
         <div class="note hidden acct-note">Telemetry was opened with another account's admin password. Changes here would go to that account, not yours, so they are locked.</div>
         <div id="pv-list"><div class="muted">Reading settings...</div></div>
       </div>
+    </section>
 
+    <section class="page" id="page-gaming">
+      <header class="page-head">
+        <h1>Gaming</h1>
+        <p class="muted">Windows' game settings and the graphics cache, in one place.</p>
+      </header>
+      <div class="card">
+        <div class="card-title">Gaming</div>
+        <div class="muted small" style="margin-bottom:6px">The same switches as Settings, Gaming. Each one can be flipped back any time.</div>
+        <div class="note hidden acct-note">Telemetry was opened with another account's admin password, so these are locked.</div>
+        <div id="gm-list"><div class="muted">Checking...</div></div>
+      </div>
+      <div class="card">
+        <div class="card-title">NVIDIA shader cache size</div>
+        <div id="nv-body"><div class="muted">Checking for an NVIDIA graphics card...</div></div>
+      </div>
+    </section>
+
+    <section class="page" id="page-power">
+      <header class="page-head">
+        <h1>Power</h1>
+        <p class="muted">Power plan, hibernation, and what wakes your PC up.</p>
+      </header>
       <div class="card">
         <div class="card-title">Power plan</div>
         <div class="muted small">How hard Windows lets your CPU work. Same as Control Panel > Power Options, and you can switch back any time.</div>
         <div id="pw-list" class="pw-list"><div class="muted">Reading power plans...</div></div>
       </div>
-
-      <div class="card">
-        <div class="card-title">Gaming</div>
-        <div class="muted small" style="margin-bottom:6px">The same switches as Settings, Gaming. Each one can be flipped back any time.</div>
-        <div id="gm-list"><div class="muted">Checking...</div></div>
-      </div>
-
       <div class="card">
         <div class="card-title">Hibernation</div>
         <div id="hb-body"><div class="muted">Checking...</div></div>
       </div>
-
       <div class="card">
-        <div class="card-title">NVIDIA shader cache size</div>
-        <div id="nv-body"><div class="muted">Checking for an NVIDIA graphics card...</div></div>
+        <div class="card-title">What wakes your PC</div>
+        <div id="wk-body"><div class="muted">Reading...</div></div>
+      </div>
+    </section>
+
+    <section class="page" id="page-settings">
+      <header class="page-head">
+        <h1>Settings</h1>
+        <p class="muted">How Telemetry looks and behaves. Saved on this PC.</p>
+      </header>
+      <div class="card">
+        <div class="card-title">View</div>
+        <div class="pv-row"><div class="pv-text"><div class="pv-title">Simple view</div><div class="muted small">Hides the more technical pages (Processes, Sensors, Space map, Gaming, Power) so there's less to look at. You can turn it off any time.</div></div><input type="checkbox" class="tog" id="set-simple" /></div>
+        <div class="pv-row"><div class="pv-text"><div class="pv-title">Open on</div><div class="muted small">The page Telemetry shows when it starts.</div></div><select id="set-start" class="input"></select></div>
+        <div class="pv-row"><div class="pv-text"><div class="pv-title">Temperatures</div><div class="muted small">Celsius or Fahrenheit.</div></div><select id="set-units" class="input"><option value="C">Celsius (°C)</option><option value="F">Fahrenheit (°F)</option></select></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Updates</div>
+        <div class="pv-row"><div class="pv-text"><div class="pv-title">Check for Telemetry updates when it opens</div><div class="muted small">Only checks. Nothing installs until you press Update.</div></div><input type="checkbox" class="tog" id="set-autoupd" /></div>
+        <div class="row-between" style="margin-top:12px"><div class="muted small" id="set-ver"></div><button class="btn ghost small" id="set-check">Check now</button></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Health score</div>
+        <div class="muted small">Tips you hid with the x button on the Overview. They don't count against your score.</div>
+        <div id="set-hidden" style="margin-top:8px"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Saved data</div>
+        <div class="muted small">Telemetry keeps a few things on this PC to show history. Clearing them doesn't change anything else.</div>
+        <div class="ws-actions">
+          <button class="btn ghost small" data-forget="speedHistory">Clear speed test history</button>
+          <button class="btn ghost small" data-forget="spaceLog">Clear space trend</button>
+          <button class="btn ghost small" data-forget="bench">Clear drive test results</button>
+          <button class="btn ghost small" id="set-reset">Reset all settings</button>
+        </div>
       </div>
     </section>
   </main>

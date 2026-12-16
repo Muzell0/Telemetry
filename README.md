@@ -47,6 +47,12 @@ It never touches games, programs, documents, downloads, photos, saves, or browse
 - **Duplicate finder:** on the Space map. Finds identical big files (10 MB or more) in your folders and other drives, and lists them so you can decide. It never deletes anything.
 - **Privacy and tweaks:** power plan switcher, Game Mode and game recording switches, and a hibernation switch that frees the hiberfil.sys space (and can turn it back on).
 
+## What v0.8 adds
+- **Grouped layout:** the sidebar has 8 groups (Overview, Free up space, Speed up, Health, Hardware, Internet, Tweaks, Settings), each with tabs for its pages.
+- **Settings:** Simple view (hides the technical pages), start page, Celsius or Fahrenheit, update checks, hidden health tips, and clearing saved history.
+- **Hide a health tip** with the x next to it; it stops counting against your score until you show it again in Settings.
+- **What wakes your PC** on the Power tab: recent wake ups and their cause, and which devices are allowed to wake it.
+
 ## Updates
 Telemetry checks for a new version when it opens and shows an **Update** button when one is out. Updates are signed: the app only installs an exe that was built and signed by this repo's GitHub Actions, and it never goes back to an older version. This needs the release downloads to be reachable without signing in (a public repo), and the `TELEMETRY_UPDATE_KEY` secret set in the repo's Actions secrets.
 
@@ -88,4 +94,5 @@ The exe asks for admin when it opens, because cleaning system caches and reading
 - v0.4 Sensors and a health score, NVIDIA shader cache cap, privacy toggles. Done.
 - v0.5 Fast Space map scan straight from the NTFS Master File Table, live speed test, shared PC safety. Done.
 - v0.6 and v0.7 Self-update, startup guide, problems, Windows page, battery, connection, power plans, duplicates, boot time, security, screens, gaming switches. Done.
+- v0.8 Grouped layout, Settings, wake ups, old downloads, throttling. Done.
 - Later: exact CPU temperature (needs a signed hardware driver, so it's a bigger decision)
