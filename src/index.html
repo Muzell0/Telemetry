@@ -30,11 +30,12 @@
       <button class="nav" data-page="specs"><span class="dot"></span>Specs</button>
       <button class="nav" data-page="sensors"><span class="dot"></span>Sensors</button>
       <button class="nav" data-page="problems"><span class="dot"></span>Problems</button>
+      <button class="nav" data-page="windows"><span class="dot"></span>Windows</button>
       <button class="nav" data-page="speed"><span class="dot"></span>Speed test</button>
       <div class="nav-label">Settings</div>
       <button class="nav" data-page="tweaks"><span class="dot"></span>Privacy and tweaks</button>
     </nav>
-    <div class="sidebar-foot"><button class="btn primary small hidden" id="upd-btn"></button><span id="app-ver">v0.6.1</span></div>
+    <div class="sidebar-foot"><button class="btn primary small hidden" id="upd-btn"></button><span id="app-ver">v0.6.2</span></div>
   </aside>
 
   <main>
@@ -331,6 +332,16 @@
         <button class="btn ghost" id="pb-refresh">Refresh</button>
       </header>
       <div id="pb-body"><div class="card muted">Reading Windows' logs...</div></div>
+    </section>
+    <section class="page" id="page-windows">
+      <header class="page-head row-between">
+        <div>
+          <h1>Windows</h1>
+          <p class="muted">Is Windows up to date, and can you undo a bad change? Checking changes nothing.</p>
+        </div>
+        <button class="btn ghost" id="ws-refresh">Refresh</button>
+      </header>
+      <div id="ws-body"><div class="card muted">Checking Windows...</div></div>
     </section>
     <section class="page" id="page-sensors">
       <header class="page-head">

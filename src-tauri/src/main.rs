@@ -17,6 +17,7 @@ mod uninstall;
 mod updater;
 mod updates;
 mod util;
+mod winsys;
 
 fn main() {
     updater::cleanup();
@@ -45,6 +46,10 @@ fn main() {
             procs::process_end,
             problems::problems,
             battery::battery,
+            winsys::win_status,
+            winsys::restore_point_create,
+            winsys::restore_enable,
+            winsys::open_windows,
             updater::app_update_check,
             updater::app_update_install,
             updates::updates_list,

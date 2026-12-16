@@ -56,6 +56,7 @@ function go(page) {
   if (page === "startup" && !loaded.startup) { loaded.startup = true; loadStartup(); }
   if (page === "procs") startProcs(); else stopProcs();
   if (page === "sensors") startSensors(); else stopSensors();
+  if (page === "windows" && !loaded.windows) { loaded.windows = true; loadWin(); }
   if (page === "problems" && !loaded.problems) { loaded.problems = true; loadProblems(); }
   if (page === "updates" && !loaded.updates) { loaded.updates = true; checkUpdates(); }
   if (page === "speed" && !loaded.speed) { loaded.speed = true; showLastSpeed(); }
@@ -913,6 +914,10 @@ function demo(cmd, args = {}) {
   if (cmd === "sensors") return wait(demoSensors(), 120);
   if (cmd === "privacy_list") return wait(DEMO_PRIVACY.map((x) => ({ ...x })), 200);
   if (cmd === "account_check") return wait(true, 50);
+  if (cmd === "win_status") { const n = Date.now() / 1000; return wait({ last_ok: { title: "2026-12 Cumulative Update for Windows 11 Version 25H2 for x64-based Systems (KB5071234)", when: n - 6 * 86400, ok: true }, failed: [], restart_pending: true, paused_until: null, protection_on: true, restore_points: [{ name: "Windows Update", when: n - 6 * 86400 }, { name: "Installed NVIDIA Graphics Driver", when: n - 19 * 86400 }] }, 700); }
+  if (cmd === "restore_point_create") return wait("Restore point made.", 1500);
+  if (cmd === "restore_enable") return wait(null, 500);
+  if (cmd === "open_windows") return wait(null, 50);
   // Add #laptop to the address to preview the battery card.
   if (cmd === "battery") return wait(location.hash.includes("laptop") ? { batteries: [{ name: "DELL 9JRV083", maker: "SMP", chemistry: "LiP", design: 56000, full: 41720, cycles: 312, health: 75 }], charge: 64, plugged_in: true } : { batteries: [], charge: null, plugged_in: null }, 300);
   if (cmd === "problems") { const n = Date.now() / 1000; return wait({ days: 30, read: true,
@@ -920,7 +925,7 @@ function demo(cmd, args = {}) {
     shutdowns: [n - 12 * 86400], hardware: 0, hardware_last: 0,
     apps: [{ app: "RobloxPlayerBeta.exe", crashes: 4, hangs: 1, last: n - 86400 }, { app: "Discord.exe", crashes: 0, hangs: 2, last: n - 6 * 86400 }, { app: "explorer.exe", crashes: 1, hangs: 0, last: n - 20 * 86400 }] }, 900); }
   // Add #update to the address to preview the update banner.
-  if (cmd === "app_update_check") return wait({ current: "0.6.1", latest: location.hash.includes("update") ? "0.6.2" : null }, 100);
+  if (cmd === "app_update_check") return wait({ current: "0.6.2", latest: location.hash.includes("update") ? "0.6.3" : null }, 100);
   if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
@@ -1457,14 +1462,21 @@ function demoSensors() {
 let ovData = null;
 async function healthChecks() {
   const out = [];
-  const [ov, ds, sp, st, pb] = await Promise.all([
+  const [ov, ds, sp, st, pb, win, bat] = await Promise.all([
     ovData ? Promise.resolve(ovData) : call("overview"),
     getDrives().catch(() => null),
     getSpecs().catch(() => null),
     getStartup().catch(() => null),
     problemsData ? Promise.resolve(problemsData) : call("problems").then((x) => (problemsData = x)).catch(() => null),
+    getWin().catch(() => null),
+    getBattery().catch(() => null),
   ]);
-  const bat = await getBattery().catch(() => null);
+  if (win?.last_ok) {
+    const d = Math.floor((Date.now() / 1000 - win.last_ok.when) / 86400);
+    if (d > 70) out.push([10, `Windows hasn't updated in ${d} days`, "Missing updates leave security holes open.", "windows"]);
+    else if (d > 45) out.push([5, `Windows hasn't updated in ${d} days`, "Check Windows Update.", "windows"]);
+  }
+  if (win?.restart_pending) out.push([2, "A restart is waiting to finish updates", "Restart when you get a chance.", "windows"]);
   for (const b of bat?.batteries || []) {
     if (b.health < 50) out.push([8, "Your battery is worn out", `It holds ${b.health}% of its original charge. A new battery would last much longer.`, "specs"]);
     else if (b.health < 70) out.push([3, "Your battery is wearing", `It holds ${b.health}% of its original charge.`, "specs"]);
@@ -1539,6 +1551,61 @@ async function renderHealth() {
     if (renderHealth.again) { renderHealth.again = false; renderHealth(); }
   }
 }
+
+/* ---------- windows: updates and restore points ---------- */
+let winData = null, winP = null;
+const getWin = () => (winP ??= call("win_status").then((x) => (winData = x)));
+async function loadWin() {
+  $("#ws-body").innerHTML = '<div class="card muted">Checking Windows...</div>';
+  winP = null;
+  try { await getWin(); } catch (e) { toast(String(e)); }
+  renderWin();
+  renderHealth();
+}
+$("#ws-refresh").onclick = loadWin;
+function renderWin() {
+  const w = winData;
+  if (!w) { $("#ws-body").innerHTML = '<div class="card muted">Couldn\'t check Windows.</div>'; return; }
+  const days = w.last_ok ? Math.floor((Date.now() / 1000 - w.last_ok.when) / 86400) : null;
+  const [ucls, utitle] = days == null ? ["warn", "Couldn't read the update history"] : days <= 35 ? ["good", "Windows is up to date"] : days <= 70 ? ["warn", `No updates for ${days} days`] : ["bad", `No updates for ${days} days`];
+  const notes = [];
+  if (w.restart_pending) notes.push('<div class="note">A restart is waiting to finish installing updates. Restart when you get a chance.</div>');
+  if (w.paused_until) notes.push(`<div class="note">Updates are paused until ${esc(when(w.paused_until))}.</div>`);
+  if (w.failed.length) notes.push(`<div class="note">${w.failed.length} ${w.failed.length === 1 ? "update" : "updates"} failed to install recently. Windows usually retries on its own. If it keeps failing, run Windows Update and restart.<div class="muted small" style="margin-top:6px">${w.failed.map((f) => esc(f.title)).join("<br>")}</div></div>`);
+  const upd = `<div class="card"><div class="card-title">Windows Update</div>
+    <div class="cta-title ${ucls}">${esc(utitle)}</div>
+    <div class="muted">${w.last_ok ? `Last update: ${esc(w.last_ok.title)}, ${ago(w.last_ok.when)}.` : "Open Windows Update to check."}</div>
+    ${notes.join("")}
+    <div class="ws-actions"><button class="btn ghost" data-openwin="windowsupdate">Open Windows Update</button></div></div>`;
+  const on = w.protection_on;
+  const pts = w.restore_points.slice(0, 6).map((r) => `<div class="pb-row"><div>${esc(r.name || "Restore point")}</div><div class="muted small" title="${esc(when(r.when))}">${ago(r.when)}</div></div>`).join("");
+  const rp = `<div class="card"><div class="card-title">Restore points</div>
+    <div class="cta-title ${on === false ? "warn" : "good"}">${on === false ? "System Protection is off" : w.restore_points.length ? "You can undo bad changes" : "No restore points yet"}</div>
+    <div class="muted">A restore point is a snapshot of Windows settings, drivers and programs. If an update or driver breaks something, you can go back to it. Your files aren't touched either way.</div>
+    ${pts ? `<div style="margin-top:10px">${pts}</div>` : ""}
+    <div class="ws-actions">
+      ${on === false ? '<button class="btn primary" id="ws-enable">Turn on System Protection</button>' : '<button class="btn primary" id="ws-make">Make a restore point</button>'}
+      <button class="btn ghost" data-openwin="restore">Go back to a restore point</button>
+    </div></div>`;
+  $("#ws-body").innerHTML = upd + rp;
+  $("#ws-make")?.addEventListener("click", makeRestorePoint);
+  $("#ws-enable")?.addEventListener("click", enableRestore);
+}
+async function makeRestorePoint() {
+  const b = $("#ws-make");
+  b.disabled = true; b.textContent = "Making one... (up to a minute)";
+  try { toast(await call("restore_point_create")); winP = null; await getWin(); } catch (e) { toast(String(e)); }
+  renderWin();
+}
+async function enableRestore() {
+  if (!(await confirmBox("Turn on System Protection?", "Windows will keep restore points for your Windows drive. It uses a bit of disk space (Windows picks the amount, usually a few GB) and deletes the oldest points when that fills up.", "Turn on"))) return;
+  try { await call("restore_enable"); toast("System Protection is on"); winP = null; await getWin(); } catch (e) { toast(String(e)); }
+  renderWin();
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-openwin]");
+  if (b) call("open_windows", { id: b.dataset.openwin }).catch((err) => toast(String(err)));
+});
 
 /* ---------- battery ---------- */
 let batteryP = null;
