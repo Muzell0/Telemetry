@@ -42,7 +42,7 @@ Get-ChildItem 'HKLM:\SYSTEM\ControlSet001\Control\Class\{4d36e968-e325-11ce-bfc1
 }
 $gpu = @(Get-CimInstance Win32_VideoController | ForEach-Object {
   $mem = [int64]$_.AdapterRAM; if ($vram.ContainsKey($_.Name)) { $mem = $vram[$_.Name] }
-  [pscustomobject]@{ name=$_.Name; driver=$_.DriverVersion; vram=$mem; width=$_.CurrentHorizontalResolution; height=$_.CurrentVerticalResolution; hz=$_.CurrentRefreshRate }
+  [pscustomobject]@{ name=$_.Name; driver=$_.DriverVersion; driverDate=$(if ($_.DriverDate) { $_.DriverDate.ToString('yyyy-MM-dd') }); vram=$mem; width=$_.CurrentHorizontalResolution; height=$_.CurrentVerticalResolution; hz=$_.CurrentRefreshRate }
 })
 $ram = @(Get-CimInstance Win32_PhysicalMemory | ForEach-Object {
   [pscustomobject]@{ slot=$_.DeviceLocator; maker=$_.Manufacturer; part=([string]$_.PartNumber).Trim(); size=[int64]$_.Capacity; speed=$_.Speed; configured=$_.ConfiguredClockSpeed }

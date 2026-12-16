@@ -338,7 +338,7 @@ async function renderSpecs() {
   const cards = [];
   const card = (title, main, rows, extraHtml = "") => cards.push(`<div class="card"><div class="card-title">${title}</div><div class="spec-main">${esc(main)}</div><div class="kv">${kv(rows)}</div>${extraHtml}</div>`);
   card("Processor", s.cpu?.name, [["Cores", s.cpu?.cores], ["Threads", s.cpu?.threads], ["Max clock", s.cpu?.maxMhz ? (s.cpu.maxMhz / 1000).toFixed(2) + " GHz" : ""], ["Socket", s.cpu?.socket]]);
-  gpus.forEach((g, i) => card(gpus.length > 1 ? `Graphics ${i + 1}` : "Graphics", g.name, [["Video memory", g.vram ? fmt(g.vram) : ""], ["Driver", g.driver], ["Display", g.width ? `${g.width} x ${g.height} @ ${g.hz} Hz` : ""]]));
+  gpus.forEach((g, i) => card(gpus.length > 1 ? `Graphics ${i + 1}` : "Graphics", g.name, [["Video memory", g.vram ? fmt(g.vram) : ""], ["Driver", g.driver], ["Driver date", g.driverDate ? `${g.driverDate} (${driverAge(g.driverDate)})` : ""], ["Display", g.width ? `${g.width} x ${g.height} @ ${g.hz} Hz` : ""]]));
   const sticks = ram.map((r) => `<div class="stick"><span>${esc(r.slot)}</span><span>${fmt(r.size)} · ${esc(r.configured || r.speed)} MT/s</span><span class="muted">${esc(r.maker)} ${esc(r.part)}</span></div>`).join("");
   const rated = Math.max(...ram.map((r) => r.speed || 0), 0);
   const running = Math.max(...ram.map((r) => r.configured || 0), 0);
@@ -358,7 +358,7 @@ async function renderSpecs() {
 
   specsText = [
     `CPU: ${s.cpu?.name} (${s.cpu?.cores} cores / ${s.cpu?.threads} threads)`,
-    ...gpus.map((g) => `GPU: ${g.name}${g.vram ? " " + fmt(g.vram) : ""} (driver ${g.driver})`),
+    ...gpus.map((g) => `GPU: ${g.name}${g.vram ? " " + fmt(g.vram) : ""} (driver ${g.driver}${g.driverDate ? ", " + g.driverDate : ""})`),
     `RAM: ${fmt(ramTotal)} (${ram.length} sticks @ ${running || rated} MT/s)`,
     `Motherboard: ${[s.board?.maker, s.board?.model].filter(Boolean).join(" ")} (BIOS ${s.bios?.version})`,
     `OS: ${s.os?.name} build ${s.os?.build}`,
@@ -875,7 +875,7 @@ function demo(cmd, args = {}) {
   if (cmd === "overview") return wait({ drives: [{ letter: "C:", free: 58 * GB, total: 952 * GB }, { letter: "D:", free: 1200 * GB, total: 1863 * GB }] }, 100);
   if (cmd === "specs") return wait({
     cpu: { name: "AMD Ryzen 9 7900 12-Core Processor", cores: 12, threads: 24, maxMhz: 3700, socket: "AM5" },
-    gpu: [{ name: "NVIDIA GeForce RTX 4070 SUPER", driver: "32.0.16.2147", vram: 12 * GB, width: 2560, height: 1440, hz: 165 }],
+    gpu: [{ name: "NVIDIA GeForce RTX 4070 SUPER", driver: "32.0.16.2147", driverDate: "2026-03-04", vram: 12 * GB, width: 2560, height: 1440, hz: 165 }],
     ram: [{ slot: "DIMM 1", maker: "G.Skill", part: "F5-6000J3038F16G", size: 16 * GB, speed: 6000, configured: 4800 }, { slot: "DIMM 2", maker: "G.Skill", part: "F5-6000J3038F16G", size: 16 * GB, speed: 6000, configured: 4800 }],
     ramSlots: 4, board: { maker: "MSI", model: "MAG X670E TOMAHAWK WIFI" }, bios: { version: "1.A0", date: "2026-08-01" },
     os: { name: "Microsoft Windows 11 Pro", version: "10.0.26300", build: "26300", installed: "2026-06-01", bootedHours: 30 },
@@ -956,7 +956,7 @@ function demo(cmd, args = {}) {
     shutdowns: [n - 12 * 86400], hardware: 0, hardware_last: 0,
     apps: [{ app: "RobloxPlayerBeta.exe", crashes: 4, hangs: 1, last: n - 86400 }, { app: "Discord.exe", crashes: 0, hangs: 2, last: n - 6 * 86400 }, { app: "explorer.exe", crashes: 1, hangs: 0, last: n - 20 * 86400 }] }, 900); }
   // Add #update to the address to preview the update banner.
-  if (cmd === "app_update_check") return wait({ current: "0.6.6", latest: location.hash.includes("update") ? "0.6.7" : null }, 100);
+  if (cmd === "app_update_check") return wait({ current: "0.6.7", latest: location.hash.includes("update") ? "0.6.8" : null }, 100);
   if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
@@ -1577,6 +1577,10 @@ async function healthChecks() {
   const up = sp?.os?.bootedHours;
   if (up > 24 * 14) out.push([5, `Your PC has been on for ${hours(up)}`, "A restart clears out memory and finishes updates.", null]);
   else if (up > 24 * 7) out.push([2, `Your PC has been on for ${hours(up)}`, "A restart now and then keeps things smooth.", null]);
+  for (const g of arr(sp?.gpu)) {
+    const m = driverMonths(g.driverDate);
+    if (m >= 6 && GAMING_GPU.test(g.name || "")) out.push([m >= 12 ? 4 : 2, `Your graphics driver is ${m} months old`, `Newer drivers from ${/nvidia|geforce|rtx|gtx/i.test(g.name) ? "the NVIDIA app" : /radeon|amd/i.test(g.name) ? "AMD Software" : "Intel's driver tool"} fix bugs and speed up new games.`, "specs"]);
+  }
   const ram = arr(sp?.ram);
   const rated = Math.max(0, ...ram.map((r) => r.speed || 0)), running = Math.max(0, ...ram.map((r) => r.configured || 0));
   if (rated && running && running < rated * 0.9) out.push([3, "Your RAM runs below its rated speed", `${running} of ${rated} MT/s. Turning on XMP or EXPO in the BIOS gives free speed.`, "specs"]);
@@ -1668,6 +1672,17 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-openwin]");
   if (b) call("open_windows", { id: b.dataset.openwin }).catch((err) => toast(String(err)));
 });
+
+/* ---------- graphics driver age ---------- */
+const GAMING_GPU = /nvidia|geforce|radeon|\bamd\b|intel\(r\) arc|\barc\b/i;
+function driverMonths(d) {
+  const t = Date.parse(d || "");
+  return isNaN(t) ? 0 : Math.max(0, Math.floor((Date.now() - t) / (30.44 * 86400000)));
+}
+function driverAge(d) {
+  const m = driverMonths(d);
+  return m < 1 ? "this month" : m < 12 ? `${m} ${m === 1 ? "month" : "months"} old` : `${Math.floor(m / 12)} ${m < 24 ? "year" : "years"} old`;
+}
 
 /* ---------- battery ---------- */
 let batteryP = null;
