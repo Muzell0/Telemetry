@@ -35,7 +35,7 @@
       <div class="nav-label">Settings</div>
       <button class="nav" data-page="tweaks"><span class="dot"></span>Privacy and tweaks</button>
     </nav>
-    <div class="sidebar-foot"><button class="btn primary small hidden" id="upd-btn"></button><span id="app-ver">v0.6.4</span></div>
+    <div class="sidebar-foot"><button class="btn primary small hidden" id="upd-btn"></button><span id="app-ver">v0.6.5</span></div>
   </aside>
 
   <main>
@@ -171,6 +171,17 @@
         <div class="card-title">Pick a drive</div>
         <div id="sp-drives" class="drive-pick"><div class="muted">Finding drives...</div></div>
         <div class="muted small sp-hint">Scanning only reads file sizes. Nothing gets changed or deleted.</div>
+      </div>
+
+      <div id="dp-card" class="card">
+        <div class="row-between dp-head">
+          <div>
+            <div class="card-title">Duplicate files</div>
+            <div class="muted small">Finds big files (10 MB or more) that are exact copies of each other in your own files and other drives. It only looks: open the folder and delete the copy you don't need yourself.</div>
+          </div>
+          <button class="btn primary" id="dp-go">Find duplicates</button>
+        </div>
+        <div id="dp-body"></div>
       </div>
 
       <div id="sp-scanning" class="card empty hidden">

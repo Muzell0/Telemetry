@@ -378,6 +378,7 @@ const num = (n) => Number(n || 0).toLocaleString("en-US");
 
 function spaceShow(id) {
   ["#sp-start", "#sp-scanning", "#sp-results"].forEach((s) => $(s).classList.toggle("hidden", s !== id));
+  $("#dp-card").classList.toggle("hidden", id !== "#sp-start");
   $("#sp-new").classList.toggle("hidden", id !== "#sp-results");
 }
 
@@ -914,6 +915,11 @@ function demo(cmd, args = {}) {
   if (cmd === "sensors") return wait(demoSensors(), 120);
   if (cmd === "privacy_list") return wait(DEMO_PRIVACY.map((x) => ({ ...x })), 200);
   if (cmd === "account_check") return wait(true, 50);
+  if (cmd === "dupes_scan") return wait({ files_checked: 48211, cancelled: false, wasted: 15.5 * DGB, groups: [
+    { size: 11.8 * DGB, wasted: 11.8 * DGB, paths: ["C:\\Users\\you\\Downloads\\photos-backup.zip", "D:\\Backups\\photos-backup.zip"] },
+    { size: 1.9 * DGB, wasted: 3.8 * DGB, paths: ["C:\\Users\\you\\Videos\\Captures\\clip-2026-11-02.mp4", "C:\\Users\\you\\Desktop\\clip-2026-11-02.mp4", "D:\\Clips\\best clip.mp4"] },
+  ] }, 2000);
+  if (cmd === "dupes_cancel") return wait(null, 10);
   if (cmd === "power_plans") return wait(DEMO_PLANS.map((x) => ({ ...x })), 300);
   if (cmd === "power_plan_set") { DEMO_PLANS.forEach((p) => (p.active = p.guid === args.guid)); return wait(DEMO_PLANS.map((x) => ({ ...x })), 300); }
   if (cmd === "connection") return wait({ links: [{ name: "Wi-Fi", desc: "Intel(R) Wi-Fi 6E AX211 160MHz", wifi: true, speed: 1201000000, ip: "192.168.1.42", gateway: "192.168.1.1", dns: ["192.168.1.1"] }], wifi: { ssid: "Home 5G", signal: 87, radio: "802.11ax", band: "5 GHz" } }, 400);
@@ -929,7 +935,7 @@ function demo(cmd, args = {}) {
     shutdowns: [n - 12 * 86400], hardware: 0, hardware_last: 0,
     apps: [{ app: "RobloxPlayerBeta.exe", crashes: 4, hangs: 1, last: n - 86400 }, { app: "Discord.exe", crashes: 0, hangs: 2, last: n - 6 * 86400 }, { app: "explorer.exe", crashes: 1, hangs: 0, last: n - 20 * 86400 }] }, 900); }
   // Add #update to the address to preview the update banner.
-  if (cmd === "app_update_check") return wait({ current: "0.6.4", latest: location.hash.includes("update") ? "0.6.5" : null }, 100);
+  if (cmd === "app_update_check") return wait({ current: "0.6.5", latest: location.hash.includes("update") ? "0.6.6" : null }, 100);
   if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
@@ -1679,6 +1685,41 @@ function renderProblems() {
     ${card("Blue screens", bs || none("None. Windows hasn't crashed."))}
     <div class="pb-grid">${card("Sudden shutdowns", sd)}${card("Hardware errors", hw)}</div>
     ${card("Apps that crashed", apps)}`;
+}
+
+/* ---------- duplicate files ---------- */
+let dupesRunning = false;
+$("#dp-go").onclick = async () => {
+  if (dupesRunning) { call("dupes_cancel"); $("#dp-go").disabled = true; $("#dp-go").textContent = "Stopping..."; return; }
+  dupesRunning = true;
+  $("#dp-go").textContent = "Stop";
+  $("#dp-body").innerHTML = '<div class="muted" id="dp-status" style="margin-top:12px">Starting...</div>';
+  let unlisten = null;
+  if (!DEMO) unlisten = await T.event.listen("dupes-progress", (e) => {
+    const p = e.payload;
+    $("#dp-status").textContent = p.total ? `${p.stage}: ${num(p.done)} of ${num(p.total)}` : `${p.stage}: ${num(p.done)} files so far`;
+  });
+  try { renderDupes(await call("dupes_scan")); }
+  catch (e) { $("#dp-body").innerHTML = `<div class="muted" style="margin-top:12px">${esc(e)}</div>`; }
+  finally {
+    if (unlisten) unlisten();
+    dupesRunning = false;
+    $("#dp-go").disabled = false;
+    $("#dp-go").textContent = "Search again";
+  }
+};
+function renderDupes(r) {
+  if (!r.groups.length) {
+    $("#dp-body").innerHTML = `<div class="muted" style="margin-top:12px">${r.cancelled ? "Stopped." : `No duplicates found among ${num(r.files_checked)} files. Nice and tidy.`}</div>`;
+    return;
+  }
+  const head = `<div class="cta-title good" style="margin-top:14px">${fmt(r.wasted)} in extra copies</div>
+    <div class="muted small">${r.cancelled ? "Stopped early, so there may be more. " : ""}Keep one copy of each and delete the rest in File Explorer. Check a file isn't needed in both places first.</div>`;
+  $("#dp-body").innerHTML = head + r.groups.map((g) => {
+    const name = g.paths[0].split("\\").pop();
+    return `<div class="dp-group"><div class="row-between" style="display:flex;justify-content:space-between"><div class="pn">${esc(name)}</div><div class="muted small">${g.paths.length} copies of ${fmt(g.size)} · ${fmt(g.wasted)} extra</div></div>
+      ${g.paths.map((p) => `<div class="dp-path"><span class="muted small" title="${esc(p)}">${esc(p)}</span><button class="btn ghost small" data-reveal="${esc(p)}">Open in Explorer</button></div>`).join("")}</div>`;
+  }).join("");
 }
 
 /* ---------- power plans ---------- */

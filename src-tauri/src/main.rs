@@ -3,6 +3,7 @@
 mod battery;
 mod bench;
 mod clean;
+mod dupes;
 mod mft;
 mod net;
 mod nvidia;
@@ -48,6 +49,8 @@ fn main() {
             procs::process_end,
             problems::problems,
             battery::battery,
+            dupes::dupes_scan,
+            dupes::dupes_cancel,
             power::power_plans,
             power::power_plan_set,
             net::connection,
