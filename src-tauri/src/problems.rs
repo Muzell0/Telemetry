@@ -165,12 +165,50 @@ pub async fn problems() -> Problems {
     .unwrap_or_default()
 }
 
+#[derive(Serialize, Debug, PartialEq)]
+pub struct MemoryTest {
+    pub when: i64,
+    pub errors: bool,
+}
+
+/// Windows Memory Diagnostic result ids: 1101/1201 found nothing, 1102/1202 found errors.
+fn memtest_from(id: i64, when: i64) -> Option<MemoryTest> {
+    match id {
+        1101 | 1201 => Some(MemoryTest { when, errors: false }),
+        1102 | 1202 => Some(MemoryTest { when, errors: true }),
+        _ => None,
+    }
+}
+
+/// The newest Windows Memory Diagnostic result, if it was ever run. Read only.
+#[tauri::command]
+pub async fn memory_test() -> Option<MemoryTest> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let out = crate::util::ps(
+            r#"$e = Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Microsoft-Windows-MemoryDiagnostics-Results'} -MaxEvents 1 -ErrorAction SilentlyContinue
+if ($e) { "$($e.Id)|$(([DateTimeOffset]$e.TimeCreated.ToUniversalTime()).ToUnixTimeSeconds())" }"#,
+        );
+        let (id, t) = out.trim().split_once('|')?;
+        memtest_from(id.parse().ok()?, t.parse().ok()?)
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn r(k: &str, t: i64, a: &str, m: &str) -> Raw {
         Raw { k: k.into(), t, a: a.into(), m: m.into() }
+    }
+
+    #[test]
+    fn memtest_ids() {
+        assert_eq!(memtest_from(1101, 5), Some(MemoryTest { when: 5, errors: false }));
+        assert_eq!(memtest_from(1202, 6), Some(MemoryTest { when: 6, errors: true }));
+        assert_eq!(memtest_from(1, 6), None);
     }
 
     #[test]

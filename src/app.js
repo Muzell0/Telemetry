@@ -944,6 +944,7 @@ function demo(cmd, args = {}) {
   if (cmd === "gaming_set") { DEMO_GAMING.find((x) => x.id === args.id).on = args.on; return wait(args.on, 150); }
   if (cmd === "hibernation") return wait({ ...DEMO_HIB }, 200);
   if (cmd === "hibernation_set") { DEMO_HIB.on = args.on; DEMO_HIB.size = args.on ? 12.8 * DGB : 0; return wait({ ...DEMO_HIB }, 500); }
+  if (cmd === "memory_test") return wait(location.hash === "#ramfail" ? { when: Date.now() / 1000 - 4 * 86400, errors: true } : location.hash === "#ramok" ? { when: Date.now() / 1000 - 30 * 86400, errors: false } : null, 300);
   if (cmd === "device_problems") return wait(location.hash === "#nodev" ? [] : [{ name: "PCI Simple Communications Controller", class: "", code: 28, meaning: "No driver is installed. Windows Update or the maker's website usually has one.", disabled: false }, { name: "Integrated Webcam", class: "Camera", code: 22, meaning: "Turned off in Device Manager.", disabled: true }], 600);
   if (cmd === "displays") return wait(location.hash === "#hz" ? [{ name: "LG ULTRAGEAR", width: 2560, height: 1440, hz: 60, max_hz: 165, primary: true }] : [{ name: "LG ULTRAGEAR", width: 2560, height: 1440, hz: 165, max_hz: 165, primary: true }, { name: "DELL P2419H", width: 1920, height: 1080, hz: 60, max_hz: 60, primary: false }], 200);
   if (cmd === "security") { const n = Date.now() / 1000; return wait({ antivirus: [{ name: "Windows Defender", on: true, outdated: false }], defender_realtime: true, defs_updated: n - 3600 * 5, last_scan: n - 86400 * 2, firewall: [["Domain", true], ["Private", true], ["Public", true]] }, 500); }
@@ -968,7 +969,7 @@ function demo(cmd, args = {}) {
     shutdowns: [n - 12 * 86400], hardware: 0, hardware_last: 0,
     apps: [{ app: "RobloxPlayerBeta.exe", crashes: 4, hangs: 1, last: n - 86400 }, { app: "Discord.exe", crashes: 0, hangs: 2, last: n - 6 * 86400 }, { app: "explorer.exe", crashes: 1, hangs: 0, last: n - 20 * 86400 }] }, 900); }
   // Add #update to the address to preview the update banner.
-  if (cmd === "app_update_check") return wait({ current: "0.7.3", latest: location.hash.includes("update") ? "0.7.4" : null }, 100);
+  if (cmd === "app_update_check") return wait({ current: "0.7.4", latest: location.hash.includes("update") ? "0.7.5" : null }, 100);
   if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
@@ -1542,7 +1543,7 @@ function demoSensors() {
 let ovData = null;
 async function healthChecks() {
   const out = [];
-  const [ov, ds, sp, st, pb, win, bat, sec, devs] = await Promise.all([
+  const [ov, ds, sp, st, pb, win, bat, sec, devs, mem] = await Promise.all([
     ovData ? Promise.resolve(ovData) : call("overview"),
     getDrives().catch(() => null),
     getSpecs().catch(() => null),
@@ -1552,7 +1553,9 @@ async function healthChecks() {
     getBattery().catch(() => null),
     getSec().catch(() => null),
     getDevices(),
+    getMem(),
   ]);
+  if (mem?.errors) out.push([12, "Your RAM failed Windows' memory test", "Faulty or unstable memory causes crashes. See the Problems page.", "problems"]);
   const badDev = (devs || []).filter((d) => !d.disabled);
   if (badDev.length) out.push([Math.min(6, 3 * badDev.length), badDev.length === 1 ? `${badDev[0].name} has a problem` : `${badDev.length} devices have a problem`, "Usually a missing or broken driver.", "problems"]);
   if (sec?.antivirus?.length) {
@@ -1679,6 +1682,8 @@ async function buildReport() {
     pb.apps.slice(0, 5).forEach((a) => L.push(`  ${a.app}: ${a.crashes} crashes, ${a.hangs} hangs`));
   }
   const devs = (await getDevices()) || [];
+  const mt = await getMem();
+  if (mt) L.push("", `Memory test: ${mt.errors ? "FOUND ERRORS" : "passed"} ${ago(mt.when)}`);
   if (devs.some((d) => !d.disabled)) L.push("", "Devices with problems:", ...devs.filter((d) => !d.disabled).map((d) => `  ${d.name} (code ${d.code})`));
   if (win) {
     L.push("", "Windows:");
@@ -1809,13 +1814,30 @@ const ago = (t) => {
 const when = (t) => new Date(t * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 async function loadProblems() {
   $("#pb-body").innerHTML = '<div class="card muted">Reading Windows\' logs...</div>';
-  devicesP = null;
+  devicesP = null; memP = null;
   getDevices().then(renderDevices);
   try { problemsData = await call("problems"); } catch (e) { problemsData = null; toast(String(e)); }
   renderProblems();
+  getMem().then(renderMem);
   renderHealth();
 }
 $("#pb-refresh").onclick = loadProblems;
+let memP = null;
+const getMem = () => (memP ??= call("memory_test").catch(() => undefined));
+function renderMem(m) {
+  if (m === undefined) { $("#mt-body").innerHTML = ""; return; }
+  const bsods = problemsData?.blue_screens?.length || 0;
+  const [cls, title, sub] = !m ? ["muted", "Never tested", bsods ? "You've had blue screens lately. A memory test is a good way to rule out bad RAM." : "Worth running if you get blue screens or random crashes."]
+    : m.errors ? ["bad", "Your RAM failed the memory test", `Windows' memory test found errors ${ago(m.when)}. If you use XMP or EXPO, turn it off and test again. If errors stay, a RAM stick is faulty.`]
+    : ["good", "Your RAM passed", `Windows' memory test found no errors ${ago(m.when)}.`];
+  $("#mt-body").innerHTML = `<div class="card"><div class="card-title">Memory test</div>
+    <div class="cta-title ${cls}">${title}</div><div class="muted">${sub}</div>
+    <div class="ws-actions"><button class="btn ghost" id="mt-run">Run a memory test</button></div></div>`;
+  $("#mt-run").onclick = async () => {
+    if (!(await confirmBox("Run a memory test?", "This opens Windows Memory Diagnostic. It asks whether to restart now or at your next restart. The test runs before Windows starts and takes about 10 to 20 minutes. Save your work first if you pick restart now. The result shows up here afterwards.", "Open it"))) return;
+    call("open_windows", { id: "memtest" }).catch((e) => toast(String(e)));
+  };
+}
 let devicesP = null;
 const getDevices = () => (devicesP ??= call("device_problems").catch(() => null));
 function renderDevices(list) {

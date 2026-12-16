@@ -58,6 +58,7 @@ fn main() {
             security::security,
             display::displays,
             devices::device_problems,
+            problems::memory_test,
             gaming::gaming_list,
             gaming::gaming_set,
             dupes::dupes_scan,
