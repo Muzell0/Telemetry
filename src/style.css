@@ -413,3 +413,10 @@ input[type=checkbox].tog:disabled { opacity: 0.5; cursor: wait; }
 .news li { margin-bottom: 10px; line-height: 1.45; }
 .pb-steps { margin: 6px 0 0; padding-left: 20px; }
 .pb-steps li { margin-bottom: 4px; }
+
+.gr-head { display: flex; align-items: center; gap: 16px; margin-bottom: 8px; }
+.gr-head .big { font-size: 34px; font-weight: 700; }
+.gr-mark { display: inline-block; width: 18px; font-weight: 700; }
+.gr-mark.good { color: var(--good, #3ecf8e); }
+.gr-mark.warn { color: var(--warn, #f5a524); }
+.row-gap { display: flex; align-items: center; gap: 10px; }

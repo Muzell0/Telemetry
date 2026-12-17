@@ -2,6 +2,10 @@
 
 Every version of Telemetry, newest first. The app's **Update** button installs the newest one.
 
+## 0.11.0
+- **Ready for games?** on the Gaming page: a checklist of refresh rate, RAM speed (XMP/EXPO), Windows game settings, hardware GPU scheduling, Resizable BAR (NVIDIA), driver age and power plan, with how to fix each one.
+- **Apps for hardware you don't have** on the Uninstall page: lighting and control apps from a different motherboard brand than yours, and graphics software for a card you don't have, with an Uninstall button.
+
 ## 0.10.3
 - **Updates through the installer:** if you installed Telemetry, the Update button now runs the new installer quietly and reopens Telemetry, so Windows' Installed apps list shows the right version. The installer is signed and checked the same way as the exe. The portable exe still updates itself as before.
 

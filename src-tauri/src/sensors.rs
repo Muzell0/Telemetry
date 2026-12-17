@@ -102,20 +102,24 @@ fn nvidia_throttle(exe: &str) -> Vec<bool> {
     v
 }
 
+/// nvidia-smi, from System32 when it's there (it ships with the NVIDIA driver).
+pub fn nvsmi_exe() -> String {
+    #[cfg(windows)]
+    {
+        let sys = format!(r"{}\System32\nvidia-smi.exe", crate::util::env("SystemRoot"));
+        if std::path::Path::new(&sys).exists() {
+            return sys;
+        }
+    }
+    "nvidia-smi".to_string()
+}
+
 fn nvidia() -> Vec<Gpu> {
     static MISSING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if MISSING.load(std::sync::atomic::Ordering::Relaxed) {
         return vec![];
     }
-    #[allow(unused_mut)]
-    let mut exe = "nvidia-smi".to_string();
-    #[cfg(windows)]
-    {
-        let sys = format!(r"{}\System32\nvidia-smi.exe", crate::util::env("SystemRoot"));
-        if std::path::Path::new(&sys).exists() {
-            exe = sys;
-        }
-    }
+    let exe = nvsmi_exe();
     let q = format!("--query-gpu={NV_FIELDS}");
     let out = crate::util::run_out(&exe, &[&q, "--format=csv,noheader,nounits"]);
     let mut g = parse_nvsmi(&out);

@@ -186,6 +186,7 @@ const OPENABLE: &[(&str, &str, &[&str])] = &[
     ("protection", "SystemPropertiesProtection.exe", &[]),
     ("security", "explorer.exe", &["windowsdefender:"]),
     ("display", "explorer.exe", &["ms-settings:display-advanced"]),
+    ("graphics", "explorer.exe", &["ms-settings:display-advancedgraphics"]),
     ("devices", "mmc.exe", &["devmgmt.msc"]),
     ("memtest", "mdsched.exe", &[]),
 ];

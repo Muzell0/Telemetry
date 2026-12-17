@@ -13,7 +13,7 @@ The sidebar has eight groups, each with tabs for its pages.
 - **Free up space**
   - **Clean:** finds the junk Windows never shows you and clears it after a preview: GPU shader caches, leftover driver installers, coding caches, app updater leftovers, browser and launcher caches, old Roblox versions, temp files, crash dumps, used Windows Update files. Optional: empty the Recycle Bin, turn off hibernation, run Windows' DISM cleanup. A weekly junk check can remind you.
   - **Space map:** see what fills a drive, WizTree style, in seconds on NTFS. Also finds duplicate files and old big downloads (it only lists them).
-  - **Uninstall:** every installed program with its real size; runs the program's own uninstaller, then offers to remove leftovers after showing every path.
+  - **Uninstall:** every installed program with its real size; runs the program's own uninstaller, then offers to remove leftovers after showing every path. Also spots apps for hardware you don't have, like ASUS lighting software on an MSI board.
 - **Speed up**
   - **Startup apps:** on/off switches like Task Manager's, with a plain explanation of each app and whether turning it off is safe. Shows your boot time.
   - **Processes:** what's running, grouped by app, with End task (core Windows processes are protected).
@@ -26,7 +26,7 @@ The sidebar has eight groups, each with tabs for its pages.
   - **Specs:** CPU, GPU and driver age, RAM (with an XMP/EXPO hint and a warning for mismatched sticks), screens and refresh rate, motherboard, battery health on laptops.
   - **Sensors:** live CPU, GPU, memory, disk and network graphs, and whether your CPU or graphics card is slowing down from heat.
 - **Internet:** speed test with history, and your connection (adapter, link speed, Wi-Fi signal) with a Fix DNS button.
-- **Tweaks:** privacy switches, gaming switches (Game Mode, background recording, mouse acceleration), NVIDIA shader cache cap, power plan, hibernation, and what wakes your PC.
+- **Tweaks:** privacy switches, a gaming checklist (refresh rate, XMP, game settings, GPU scheduling, Resizable BAR, driver age, power plan), gaming switches (Game Mode, background recording, mouse acceleration), NVIDIA shader cache cap, power plan, hibernation, and what wakes your PC.
 - **Settings:** Simple view (hides the technical pages), start page, Celsius or Fahrenheit, update checks, hidden health tips, weekly junk check.
 
 It never touches games, programs, documents, downloads, photos, saves, or browser history and passwords. Anything that changes a setting can be switched back.

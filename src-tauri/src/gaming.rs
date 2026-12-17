@@ -8,6 +8,8 @@
 //! - Like privacy toggles, refuses to write when Telemetry runs as another account.
 //! - "Enhance pointer precision" is set only through SystemParametersInfo(SPI_SETMOUSE),
 //!   exactly as the Mouse control panel does, to Windows' default (6, 10, 1) or off (0, 0, 0).
+//! - The readiness checks (`gaming_ready`) only read: the HwSchMode registry value and
+//!   `nvidia-smi -q -d MEMORY`.
 
 use crate::privacy::reg;
 use serde::Serialize;
@@ -168,5 +170,70 @@ mod tests {
         let cap = &switches()[2];
         assert!(is_on(&[Some(0), Some(1)], cap.vals));
         assert!(!is_on(&[Some(0), Some(0)], cap.vals));
+    }
+}
+
+#[derive(Serialize, Debug, Default, PartialEq)]
+pub struct Ready {
+    /// Hardware-accelerated GPU scheduling. None when Windows doesn't offer it here.
+    pub gpu_scheduling: Option<bool>,
+    /// Resizable BAR on an NVIDIA card. None when there's no NVIDIA card or it can't tell.
+    pub rebar: Option<bool>,
+}
+
+/// BAR1 size in MiB from `nvidia-smi -q -d MEMORY`. Without Resizable BAR it is 256 MiB;
+/// with it, about the size of the video memory.
+pub fn bar1_mib(out: &str) -> Option<u64> {
+    let mut in_bar = false;
+    for line in out.lines() {
+        let t = line.trim();
+        if t.starts_with("BAR1") {
+            in_bar = true;
+        } else if in_bar && t.starts_with("Total") {
+            let v = t.split(':').nth(1)?.trim();
+            return v.split_whitespace().next()?.parse().ok();
+        }
+    }
+    None
+}
+
+/// HwSchMode: 2 is on, 1 is off.
+pub fn hags(v: &str) -> Option<bool> {
+    match v.trim() {
+        "2" => Some(true),
+        "1" => Some(false),
+        _ => None,
+    }
+}
+
+/// Read only: GPU scheduling and Resizable BAR, for the gaming checklist.
+#[tauri::command]
+pub async fn gaming_ready() -> Ready {
+    tauri::async_runtime::spawn_blocking(|| {
+        let gpu_scheduling = hags(&crate::util::ps(
+            "(Get-ItemProperty -LiteralPath 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers' -Name HwSchMode).HwSchMode",
+        ));
+        let out = crate::util::run_out(&crate::sensors::nvsmi_exe(), &["-q", "-d", "MEMORY"]);
+        let rebar = bar1_mib(&out).map(|m| m > 256);
+        Ready { gpu_scheduling, rebar }
+    })
+    .await
+    .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod ready_tests {
+    use super::*;
+
+    #[test]
+    fn reads_bar1() {
+        let on = "FB Memory Usage\n    Total : 12282 MiB\n    Used : 900 MiB\nBAR1 Memory Usage\n    Total : 16384 MiB\n    Used : 5 MiB\n";
+        let off = "FB Memory Usage\n    Total : 8192 MiB\nBAR1 Memory Usage\n    Total                             : 256 MiB\n";
+        assert_eq!(bar1_mib(on), Some(16384));
+        assert_eq!(bar1_mib(off), Some(256));
+        assert_eq!(bar1_mib(""), None);
+        assert_eq!(hags("2\r\n"), Some(true));
+        assert_eq!(hags("1"), Some(false));
+        assert_eq!(hags(""), None);
     }
 }

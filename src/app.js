@@ -728,6 +728,7 @@ const removed = {};    // id -> "gone" | "swept" | "listed" (still shows as inst
 async function loadPrograms() {
   $("#un-list").innerHTML = '<div class="muted un-empty">Reading installed programs...</div>';
   programs = (await call("programs")) || [];
+  vendorSpecs = await getSpecs().catch(() => null);
   renderPrograms();
   if (DEMO) { demoSizes(); return; }
   const unlisten = await T.event.listen("program-size", (e) => onSize(e.payload));
@@ -744,7 +745,43 @@ function onSize({ id, size }) {
 }
 const sizeOf = (p) => sizes[p.id] ?? p.estimated ?? 0;
 
+/* Apps made for hardware this PC doesn't have, e.g. ASUS lighting software on an MSI board. */
+const BOARD_MAKERS = [["ASUS", /asus/i], ["MSI", /msi|micro-star/i], ["Gigabyte", /gigabyte|aorus/i], ["ASRock", /asrock/i]];
+const boardMaker = (s) => BOARD_MAKERS.find(([, re]) => re.test(s || ""))?.[0] || "";
+const VENDOR_TOOL = /armoury|aura|ai suite|lighting|rgb|fusion|mystic|dragon center|msi center|polychrome|control center|app center|easytune|gcc|creator center|livedash|siv\b/i;
+let vendorSpecs = null;
+function vendorLeftovers() {
+  const sp = vendorSpecs;
+  if (!sp) return [];
+  const mine = boardMaker(`${sp.board?.maker} ${sp.computer?.maker}`);
+  const gpus = arr(sp.gpu).map((g) => g.name || "").join(" ");
+  const hasNv = /nvidia|geforce|rtx|gtx/i.test(gpus), hasAmd = /amd|radeon/i.test(gpus), hasIntel = /intel/i.test(gpus);
+  const out = [];
+  for (const p of programs) {
+    if (removed[p.id]) continue;
+    const who = boardMaker(p.publisher) || boardMaker(p.name);
+    if (mine && who && who !== mine && VENDOR_TOOL.test(p.name)) {
+      out.push([p, `${who} software, but your motherboard is ${mine}. Only keep it if you have other ${who} gear that uses it, like a graphics card, mouse or keyboard.`]);
+    } else if (!hasNv && gpus && /nvidia/i.test(p.publisher) && /nvidia|geforce|physx/i.test(p.name)) {
+      out.push([p, "NVIDIA software, but this PC has no NVIDIA graphics card. Probably left over from an old card."]);
+    } else if (!hasAmd && gpus && /advanced micro devices|amd/i.test(p.publisher) && /amd software|radeon|adrenalin/i.test(p.name)) {
+      out.push([p, "AMD graphics software, but this PC has no AMD graphics. Probably left over from an old card."]);
+    } else if (!hasIntel && gpus && /intel/i.test(p.publisher) && /arc control|graphics command center|intel.*graphics/i.test(p.name)) {
+      out.push([p, "Intel graphics software, but this PC has no Intel graphics."]);
+    }
+  }
+  return out;
+}
+function renderVendor() {
+  const list = vendorLeftovers();
+  $("#vd-card").classList.toggle("hidden", !list.length);
+  if (!list.length) return;
+  $("#vd-body").innerHTML = list.map(([p, why]) => `<div class="pb-row"><div><div class="pn">${esc(p.name)}</div><div class="muted small">${esc(why)}</div></div>
+    <div class="row-gap"><span class="muted small">${sizeOf(p) ? fmt(sizeOf(p)) : ""}</span><button class="btn ghost small danger" data-uninstall="${esc(p.id)}">Uninstall</button></div></div>`).join("");
+}
+
 function renderPrograms() {
+  renderVendor();
   const q = $("#un-search").value.trim().toLowerCase();
   const by = $("#un-sort").value;
   let list = programs.filter((p) => !q || `${p.name} ${p.publisher}`.toLowerCase().includes(q));
@@ -1087,6 +1124,7 @@ function demo(cmd, args = {}) {
   if (cmd === "weekly_status") return wait({ ...DEMO_WEEKLY }, 150);
   if (cmd === "weekly_set") { Object.assign(DEMO_WEEKLY, args.req); return wait({ ...DEMO_WEEKLY }, 400); }
   if (cmd === "weekly_launch_page") return wait(null, 50);
+  if (cmd === "gaming_ready") return wait(location.hash.includes("notready") ? { gpu_scheduling: false, rebar: false } : { gpu_scheduling: true, rebar: true }, 300);
   if (cmd === "gaming_list") return wait(DEMO_GAMING.map((x) => ({ ...x })), 200);
   if (cmd === "gaming_set") { DEMO_GAMING.find((x) => x.id === args.id).on = args.on; return wait(args.on, 150); }
   if (cmd === "old_downloads") { const n = Date.now() / 1000; return wait({ folder: "C:\\Users\\you\\Downloads", total: 14.2 * DGB, files: [
@@ -1123,7 +1161,7 @@ function demo(cmd, args = {}) {
     gpu_resets: location.hash.includes("nogpu") ? 0 : 3, gpu_errors: location.hash.includes("nogpu") ? 0 : 1, gpu_last: n - 2 * 86400, gpu_maker: "NVIDIA",
     apps: [{ app: "RobloxPlayerBeta.exe", crashes: 4, hangs: 1, last: n - 86400 }, { app: "Discord.exe", crashes: 0, hangs: 2, last: n - 6 * 86400 }, { app: "explorer.exe", crashes: 1, hangs: 0, last: n - 20 * 86400 }] }, 900); }
   // Add #update to the address to preview the update banner.
-  if (cmd === "app_update_check") return wait({ current: "0.10.3", latest: location.hash.includes("update") ? "0.10.4" : null }, 100);
+  if (cmd === "app_update_check") return wait({ current: "0.11.0", latest: location.hash.includes("update") ? "0.11.1" : null }, 100);
   if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
@@ -1173,6 +1211,8 @@ function demoBiggest(path, count = 30) {
   return out.sort((a, b) => b.size - a.size).slice(0, count);
 }
 const DEMO_PROGRAMS = [
+  { id: "HKLM|Armoury", name: "ARMOURY CRATE Lite Service", publisher: "ASUSTeK Computer Inc.", version: "5.9.10.0", installed: "2024-06-02", location: "C:\\Program Files\\ASUS\\Armoury Crate Service", estimated: 610 * DMB, scope: "All users", quiet: false },
+  { id: "HKLM|RGBFusion", name: "RGB Fusion 2.0", publisher: "GIGABYTE", version: "2.1.2", installed: "2023-11-20", location: "C:\\Program Files (x86)\\GIGABYTE\\RGBFusion", estimated: 240 * DMB, scope: "All users (32-bit)", quiet: false },
   { id: "HKLM|Steam", name: "Steam", publisher: "Valve Corporation", version: "2.10.91.91", installed: "2025-03-14", location: "C:\\Program Files (x86)\\Steam", estimated: 0, scope: "All users (32-bit)", quiet: false },
   { id: "HKCU|Discord", name: "Discord", publisher: "Discord Inc.", version: "1.0.9170", installed: "2026-11-30", location: "C:\\Users\\you\\AppData\\Local\\Discord", estimated: 85 * DMB, scope: "Just you", quiet: false },
   { id: "HKLM|Premiere", name: "Adobe Premiere Pro 2026", publisher: "Adobe Inc.", version: "26.1", installed: "2026-10-02", location: "C:\\Program Files\\Adobe\\Adobe Premiere Pro 2026", estimated: 8.8 * DGB, scope: "All users", quiet: false },
@@ -2171,7 +2211,66 @@ let gaming = [];
 async function loadGaming() {
   try { gaming = (await call("gaming_list")) || []; } catch (e) { toast(String(e)); }
   renderGaming();
+  renderReady();
 }
+
+/* Gaming checklist: each item is [ok (true/false, or null to skip), title, good text, fix text, button html]. */
+let readyP;
+async function renderReady() {
+  const [sp, screens, ready, plans] = await Promise.all([
+    getSpecs().catch(() => null),
+    getDisplays(),
+    (readyP ??= call("gaming_ready").catch(() => ({}))),
+    powerPlans.length ? Promise.resolve(powerPlans) : call("power_plans").catch(() => []),
+  ]);
+  const items = [];
+  const slow = arr(screens).filter((d) => d.max_hz && d.hz < d.max_hz);
+  items.push([arr(screens).length ? !slow.length : null, "Screen at its full refresh rate",
+    "Every screen runs at its fastest setting.",
+    slow.map((d) => `${esc(d.name || "A screen")} is set to ${d.hz} Hz but can do ${d.max_hz} Hz.`).join(" ") + " Pick the higher one under Choose a refresh rate.",
+    '<button class="btn ghost small" data-openwin="display">Open display settings</button>']);
+  const ram = arr(sp?.ram);
+  const rated = Math.max(0, ...ram.map((r) => r.speed || 0)), running = Math.max(0, ...ram.map((r) => r.configured || 0));
+  const mixed = ramMix(ram).length > 0;
+  items.push([rated && running ? running >= rated * 0.9 : null, "RAM at its rated speed",
+    `Running at ${running} MT/s.`,
+    mixed ? `Running at ${running} of ${rated} MT/s, but your sticks don't match, so leave XMP/EXPO off. A matched kit would fix both.`
+      : `Running at ${running} of ${rated} MT/s. Turn on XMP (Intel) or EXPO (AMD) in the BIOS for free speed. It's one setting, usually on the first BIOS screen.`, ""]);
+  const off = gaming.filter((g) => g.best != null && g.best !== g.on);
+  items.push([gaming.length ? !off.length : null, "Windows game settings",
+    "Game Mode and the other switches below are set for games.",
+    `Change these switches below: ${andList(off.map((g) => g.title))}.`, ""]);
+  items.push([ready.gpu_scheduling ?? null, "Hardware GPU scheduling",
+    "On. Your graphics card plans its own work, which can lower lag a little.",
+    "Off. Turning it on can lower lag a little, and NVIDIA Frame Generation needs it. Turn it on under Graphics, Change default graphics settings, then restart.",
+    '<button class="btn ghost small" data-openwin="graphics">Open graphics settings</button>']);
+  items.push([ready.rebar ?? null, "Resizable BAR",
+    "On. The processor can reach all of the video memory at once, which helps in many newer games.",
+    "Off. Turn on Resizable BAR in the BIOS (sometimes called Re-Size BAR Support, with Above 4G Decoding on). It helps on RTX 30 series and newer cards.", ""]);
+  const g = arr(sp?.gpu).find((x) => GAMING_GPU.test(x.name || ""));
+  const m = g ? driverMonths(g.driverDate) : null;
+  items.push([m == null ? null : m < 6, "Graphics driver up to date",
+    `${m === 0 ? "Less than a month" : m === 1 ? "1 month" : m + " months"} old.`,
+    `It's ${m} months old. New drivers fix bugs and speed up new games. Update it in ${/nvidia|geforce|rtx|gtx/i.test(g?.name || "") ? "the NVIDIA app" : /radeon|amd/i.test(g?.name || "") ? "AMD Software" : "your graphics maker's app"}.`, ""]);
+  const active = arr(plans).find((p) => p.active);
+  const saver = active && /saver/i.test(active.name);
+  items.push([active ? !saver : null, "Power plan",
+    `${esc(active?.name || "")} is fine for games.`,
+    "Power saver slows your PC down. Pick Balanced or High performance.",
+    '<button class="btn ghost small" data-go="power">Open Power</button>']);
+  const shown = items.filter((x) => x[0] !== null);
+  const good = shown.filter((x) => x[0]).length;
+  const cls = good === shown.length ? "good" : shown.length - good <= 2 ? "warn" : "bad";
+  $("#gr-body").innerHTML = `
+    <div class="gr-head"><div class="big ${cls}">${good}<span class="muted small"> of ${shown.length}</span></div>
+      <div class="muted">${good === shown.length ? "Your PC is set up for games. Nice." : "Some settings are holding your games back. Each fix is below."}</div></div>
+    ${shown.map(([ok, title, yes, no, btn]) => `<div class="pb-row gr-row"><div><div class="pn"><span class="gr-mark ${ok ? "good" : "warn"}">${ok ? "\u2713" : "!"}</span>${esc(title)}</div>
+      <div class="muted small">${ok ? yes : esc(no)}</div></div><div>${ok ? "" : btn}</div></div>`).join("")}`;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-go]");
+  if (b) go(b.dataset.go);
+});
 function renderGaming() {
   $("#gm-list").innerHTML = gaming.map((g) => {
     const tip = g.best == null ? "" : g.best === g.on ? `<span class="pv-state good">${g.on ? "On" : "Off"}, good for games</span>` : `<span class="pv-state warn">Best ${g.best ? "on" : "off"} for games</span>`;
@@ -2189,6 +2288,7 @@ document.addEventListener("change", async (e) => {
   const g = gaming.find((x) => x.id === t.dataset.gm);
   try { g.on = await call("gaming_set", { id: g.id, on: t.checked }); } catch (err) { toast(String(err)); }
   renderGaming();
+  renderReady();
 });
 
 /* ---------- what wakes the PC ---------- */
@@ -2327,12 +2427,10 @@ const DEMO_PRIVACY = [
 /* ---------- what's new (shown once after an update) ---------- */
 // Update this with each version bump: the popup only shows when NEWS.version matches the sidebar version.
 const NEWS = {
-  version: "0.10.3",
+  version: "0.11.0",
   items: [
-    "Telemetry has an installer: get Telemetry-Setup.exe from the download page. It puts Telemetry in Program Files with a Start menu entry and a proper uninstaller. Your settings carry over, and you can delete the old Telemetry.exe from Downloads after.",
-    "If you installed it, updates now run the installer quietly and reopen Telemetry, so Windows' app list always shows the right version.",
-    "Graphics driver crashes: the Problems page catches your graphics driver freezing or resetting, and says how to fix it.",
-    "Mismatched RAM: Telemetry warns when your RAM sticks are different brands, sizes or speeds, which can cause random crashes.",
+    "Ready for games? A checklist on the Gaming page: refresh rate, RAM speed, game settings, GPU scheduling, Resizable BAR, driver age and power plan, with how to fix each one.",
+    "Apps for hardware you don't have: the Uninstall page spots leftover lighting and control apps from other brands (like ASUS or Gigabyte software on an MSI board) and old graphics software.",
   ],
 };
 const appVersion = () => $("#app-ver").textContent.replace(/^v/, "");

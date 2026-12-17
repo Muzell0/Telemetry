@@ -32,6 +32,12 @@ const url = "file://" + path.resolve(__dirname, "../src/index.html");
     await p.evaluate(() => go("problems"));
     await p.waitForTimeout(1500);
     if (!(await p.textContent("#pb-body")).includes("Graphics driver")) errs.push(`${vp.tag}: no graphics driver card`);
+    await p.evaluate(() => go("gaming"));
+    await p.waitForTimeout(1500);
+    if (!/of \d/.test(await p.textContent("#gr-body"))) errs.push(`${vp.tag}: gaming checklist missing`);
+    await p.evaluate(() => go("uninstall"));
+    await p.waitForTimeout(1000);
+    if (!(await p.textContent("#vd-card")).includes("ARMOURY")) errs.push(`${vp.tag}: vendor apps card missing`);
     console.log(`${vp.tag}: ${pages.length} pages`);
     await p.close();
   }

@@ -93,6 +93,7 @@ fn main() {
             privacy::privacy_list,
             privacy::privacy_set,
             util::account_check,
+            gaming::gaming_ready,
             weekly::weekly_status,
             weekly::weekly_set,
             weekly::weekly_launch_page

@@ -16,7 +16,7 @@
       </div>
     </div>
     <nav id="nav"></nav>
-    <div class="sidebar-foot"><button class="btn primary small hidden" id="upd-btn"></button><span id="app-ver">v0.10.3</span></div>
+    <div class="sidebar-foot"><button class="btn primary small hidden" id="upd-btn"></button><span id="app-ver">v0.11.0</span></div>
   </aside>
 
   <main>
@@ -220,6 +220,11 @@
         </div>
         <button class="btn ghost" id="un-refresh">Refresh</button>
       </header>
+      <div class="card hidden" id="vd-card">
+        <div class="card-title">Apps for hardware you don't have</div>
+        <div class="muted small" style="margin-bottom:6px">Made by a different brand than your parts. Usually left over from an old motherboard or graphics card, or installed by a driver download. They often run in the background for nothing.</div>
+        <div id="vd-body"></div>
+      </div>
       <div class="card un-tools">
         <input class="input" id="un-search" type="search" placeholder="Search programs" spellcheck="false" />
         <label class="muted small un-sort">Sort by
@@ -399,6 +404,10 @@
         <h1>Gaming</h1>
         <p class="muted">Windows' game settings and the graphics cache, in one place.</p>
       </header>
+      <div class="card">
+        <div class="card-title">Ready for games?</div>
+        <div id="gr-body"><div class="muted">Checking...</div></div>
+      </div>
       <div class="card">
         <div class="card-title">Gaming</div>
         <div class="muted small" style="margin-bottom:6px">The same switches as Settings, Gaming. Each one can be flipped back any time.</div>
