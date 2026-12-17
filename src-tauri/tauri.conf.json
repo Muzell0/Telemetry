@@ -3,16 +3,51 @@
   "productName": "Telemetry",
   "version": "0.10.1",
   "identifier": "com.muzell0.telemetry",
-  "build": { "frontendDist": "../src" },
+  "build": {
+    "frontendDist": "../src"
+  },
   "app": {
     "withGlobalTauri": true,
     "windows": [
-      { "label": "main", "title": "Telemetry", "width": 1200, "height": 800, "minWidth": 980, "minHeight": 660, "center": true, "backgroundColor": "#0b0d14" }
+      {
+        "label": "main",
+        "title": "Telemetry",
+        "width": 1200,
+        "height": 800,
+        "minWidth": 980,
+        "minHeight": 660,
+        "center": true,
+        "backgroundColor": "#0b0d14"
+      }
     ],
-    "security": { "csp": null }
+    "security": {
+      "csp": null
+    }
   },
   "bundle": {
-    "active": false,
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"]
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "publisher": "Muzell0",
+    "shortDescription": "PC health: clean, speed up and check your Windows PC",
+    "homepage": "https://github.com/Muzell0/Telemetry",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      },
+      "nsis": {
+        "installMode": "perMachine",
+        "installerIcon": "icons/icon.ico",
+        "installerHooks": "windows/hooks.nsh"
+      }
+    }
   }
 }

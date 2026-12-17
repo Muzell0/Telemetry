@@ -57,14 +57,18 @@ jobs:
       - name: Install Tauri CLI
         run: npm install --no-audit --no-fund
 
+      # Builds Telemetry.exe and the installer (NSIS, see bundle in tauri.conf.json).
       - name: Build
-        run: npx tauri build --no-bundle
+        run: npx tauri build
 
       - name: Name the exe
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item src-tauri/target/release/telemetry.exe dist/Telemetry.exe
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          Copy-Item $setup.FullName dist/Telemetry-Setup.exe
+          "Installer: {0:N1} MB" -f ((Get-Item dist/Telemetry-Setup.exe).Length / 1MB)
           "Size: {0:N1} MB" -f ((Get-Item dist/Telemetry.exe).Length / 1MB)
 
       # Signs the exe for the built-in updater (src-tauri/src/updater.rs). Skipped until
@@ -89,15 +93,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --yes --cleanup-tag 2>$null
-          $files = @("dist/Telemetry.exe")
+          $files = @("dist/Telemetry-Setup.exe", "dist/Telemetry.exe")
           if (Test-Path dist/latest.json) { $files += "dist/latest.json" }
           gh release create latest @files --prerelease --target $env:GITHUB_SHA `
             --title "Latest build" `
-            --notes "Built from $($env:GITHUB_SHA.Substring(0,7)). Download Telemetry.exe below. Windows may say 'Windows protected your PC': click More info, then Run anyway."
+            --notes "Built from $($env:GITHUB_SHA.Substring(0,7)). Download Telemetry-Setup.exe below to install Telemetry (Telemetry.exe is the same app without installing). Windows may say 'Windows protected your PC': click More info, then Run anyway."
 
       - name: Publish versioned release (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/Telemetry.exe
+          files: |
+            dist/Telemetry-Setup.exe
+            dist/Telemetry.exe
           generate_release_notes: true
