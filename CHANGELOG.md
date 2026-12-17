@@ -2,6 +2,12 @@
 
 Every version of Telemetry, newest first. The app's **Update** button installs the newest one.
 
+## 0.10.0
+- **Graphics driver crashes** on Problems: catches your graphics driver freezing and being restarted by Windows (the screen goes black for a few seconds, or a game closes), plus errors the NVIDIA or AMD driver logs. If it keeps happening you get the fixes in order, and it shows up in the health score.
+- **Mismatched RAM warning** on Specs and in the health score: different brands, sizes or speeds across your RAM sticks, which can cause random crashes. RAM makers now show by name instead of a code (80CE is Samsung).
+- **What's new:** after an update, a popup shows what changed. Open it again from Settings.
+- Every push now also runs a browser test of every page and the Rust tests on GitHub.
+
 ## 0.9.1
 - The README now describes the app as it is today; version history moved here.
 

@@ -8,7 +8,7 @@ pub const DAYS: i64 = 30;
 
 #[derive(Deserialize, Debug, Clone)]
 struct Raw {
-    /// "bsod", "power", "hw", "crash", "hang"
+    /// "bsod", "power", "hw", "crash", "hang", "tdr" (graphics driver reset), "gpuerr" (graphics driver error)
     k: String,
     /// seconds since 1970 (UTC)
     t: i64,
@@ -43,6 +43,13 @@ pub struct Problems {
     pub hardware: u32,
     pub hardware_last: i64,
     pub apps: Vec<AppTrouble>,
+    /// Graphics driver stopped responding and Windows restarted it (the screen goes black for a second).
+    pub gpu_resets: u32,
+    /// Errors the graphics driver itself logged (nvlddmkm, amdkmdag...).
+    pub gpu_errors: u32,
+    pub gpu_last: i64,
+    /// "NVIDIA", "AMD", "Intel" or "" when unknown.
+    pub gpu_maker: String,
     /// False when the logs couldn't be read at all.
     pub read: bool,
 }
@@ -82,6 +89,29 @@ pub fn explain(code: u32) -> (&'static str, &'static str) {
     }
 }
 
+/// Which graphics maker a driver name belongs to: nvlddmkm -> NVIDIA.
+pub fn gpu_maker(driver: &str) -> &'static str {
+    let d = driver.to_lowercase();
+    if d.contains("nvlddmkm") || d.contains("nvidia") {
+        "NVIDIA"
+    } else if d.contains("amdkmdag") || d.contains("atikmdag") || d.contains("amdwddmg") || d.contains("amd") {
+        "AMD"
+    } else if d.contains("igdkmd") || d.contains("igfx") || d.contains("intel") {
+        "Intel"
+    } else {
+        ""
+    }
+}
+
+/// "Display driver nvlddmkm stopped responding and has successfully recovered." -> "nvlddmkm"
+pub fn tdr_driver(msg: &str) -> String {
+    let lower = msg.to_lowercase();
+    lower
+        .find("display driver ")
+        .map(|i| msg[i + 15..].split_whitespace().next().unwrap_or("").to_string())
+        .unwrap_or_default()
+}
+
 /// A sudden shutdown logged within this many seconds before a blue screen is the same event.
 const SAME_EVENT: i64 = 15 * 60;
 
@@ -102,6 +132,18 @@ fn build(raw: Vec<Raw>) -> Problems {
                 });
             }
             "power" => power.push(r.t),
+            "tdr" | "gpuerr" => {
+                if r.k == "tdr" {
+                    p.gpu_resets += 1;
+                } else {
+                    p.gpu_errors += 1;
+                }
+                p.gpu_last = p.gpu_last.max(r.t);
+                let src = if r.k == "tdr" { tdr_driver(&r.m) } else { r.a.clone() };
+                if p.gpu_maker.is_empty() {
+                    p.gpu_maker = gpu_maker(&src).into();
+                }
+            }
             "hw" => {
                 p.hardware += 1;
                 p.hardware_last = p.hardware_last.max(r.t);
@@ -143,6 +185,12 @@ Get-WinEvent -FilterHashtable @{ LogName='System'; Id=41; ProviderName='Microsof
   % { $out.Add([pscustomobject]@{ k='power'; t=(T $_) }) }
 Get-WinEvent -FilterHashtable @{ LogName='System'; ProviderName='Microsoft-Windows-WHEA-Logger'; StartTime=$since } -MaxEvents 500 |
   ? { $_.Level -le 3 } | % { $out.Add([pscustomobject]@{ k='hw'; t=(T $_) }) }
+Get-WinEvent -FilterHashtable @{ LogName='System'; Id=4101; ProviderName='Display'; StartTime=$since } -MaxEvents 300 |
+  % { $out.Add([pscustomobject]@{ k='tdr'; t=(T $_); m=[string]$_.Message }) }
+foreach ($g in 'nvlddmkm','amdkmdag','atikmdag','amdwddmg') {
+  Get-WinEvent -FilterHashtable @{ LogName='System'; ProviderName=$g; StartTime=$since } -MaxEvents 300 -ErrorAction SilentlyContinue |
+    ? { $_.Level -le 2 } | % { $out.Add([pscustomobject]@{ k='gpuerr'; t=(T $_); a=$g }) }
+}
 Get-WinEvent -FilterHashtable @{ LogName='Application'; Id=1000; ProviderName='Application Error'; StartTime=$since } -MaxEvents 500 |
   % { $out.Add([pscustomobject]@{ k='crash'; t=(T $_); a=[string]$_.Properties[0].Value }) }
 Get-WinEvent -FilterHashtable @{ LogName='Application'; Id=1002; ProviderName='Application Hang'; StartTime=$since } -MaxEvents 500 |
@@ -242,6 +290,23 @@ mod tests {
         assert_eq!((p.hardware, p.hardware_last), (2, 9));
         assert_eq!(p.apps[0], AppTrouble { app: "game.exe".into(), crashes: 2, hangs: 1, last: 30 });
         assert_eq!(p.apps.len(), 2);
+    }
+
+    #[test]
+    fn graphics_driver() {
+        assert_eq!(tdr_driver("Display driver nvlddmkm stopped responding and has successfully recovered."), "nvlddmkm");
+        assert_eq!(tdr_driver("something else"), "");
+        assert_eq!(gpu_maker("nvlddmkm"), "NVIDIA");
+        assert_eq!(gpu_maker("amdkmdag"), "AMD");
+        assert_eq!(gpu_maker("igdkmd64"), "Intel");
+        assert_eq!(gpu_maker(""), "");
+        let p = build(vec![
+            r("tdr", 100, "", "Display driver nvlddmkm stopped responding and has successfully recovered."),
+            r("tdr", 300, "", "Display driver nvlddmkm stopped responding and has successfully recovered."),
+            r("gpuerr", 200, "nvlddmkm", ""),
+        ]);
+        assert_eq!((p.gpu_resets, p.gpu_errors, p.gpu_last, p.gpu_maker.as_str()), (2, 1, 300, "NVIDIA"));
+        assert_eq!(build(vec![]).gpu_resets, 0);
     }
 
     #[test]

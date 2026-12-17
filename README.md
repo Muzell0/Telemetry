@@ -19,11 +19,11 @@ The sidebar has eight groups, each with tabs for its pages.
   - **Processes:** what's running, grouped by app, with End task (core Windows processes are protected).
   - **App updates:** everything winget can update, one at a time with progress.
 - **Health**
-  - **Problems:** blue screens explained, sudden shutdowns, hardware errors, app crashes, devices with problems, and Windows' memory test result.
+  - **Problems:** blue screens explained, graphics driver crashes with fixes, sudden shutdowns, hardware errors, app crashes, devices with problems, and Windows' memory test result.
   - **Windows and security:** Windows Update status, restore points, antivirus, virus definitions and firewall.
   - **Drives:** health, life left, temperature, errors, TRIM, and a drive speed test.
 - **Hardware**
-  - **Specs:** CPU, GPU and driver age, RAM (with an XMP/EXPO hint), screens and refresh rate, motherboard, battery health on laptops.
+  - **Specs:** CPU, GPU and driver age, RAM (with an XMP/EXPO hint and a warning for mismatched sticks), screens and refresh rate, motherboard, battery health on laptops.
   - **Sensors:** live CPU, GPU, memory, disk and network graphs, and whether your CPU or graphics card is slowing down from heat.
 - **Internet:** speed test with history, and your connection (adapter, link speed, Wi-Fi signal) with a Fix DNS button.
 - **Tweaks:** privacy switches, gaming switches (Game Mode, background recording, mouse acceleration), NVIDIA shader cache cap, power plan, hibernation, and what wakes your PC.
@@ -45,6 +45,7 @@ The exe asks for admin when it opens, because cleaning system caches and reading
 - Needs Rust (stable), Node 18+, and the WebView2 runtime (built into Windows 10/11).
 - `npm install`, then `npm run dev` to run, `npm run build` for a release exe.
 - The UI also opens in a normal browser (`src/index.html`) with demo data, which is handy for styling. `#page=<id>` opens a page.
+- `node scripts/ui-test.js` opens every page in Chromium and fails on errors (needs the `playwright` package). CI runs it and `cargo test` on every push.
 - Safety rules for every part of the app are in [CLAUDE.md](CLAUDE.md).
 
 ## Layout

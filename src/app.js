@@ -51,6 +51,27 @@ let settings = (() => {
 })();
 function saveSettings() { localStorage.setItem("settings", JSON.stringify(settings)); }
 /** A temperature in the chosen unit, from Celsius. */
+// RAM makers often show up as JEDEC codes ("80CE" is Samsung).
+const RAM_MAKERS = { "80ce": "Samsung", "ce00": "Samsung", "80ad": "SK Hynix", "ad00": "SK Hynix", "802c": "Micron", "2c00": "Micron", "859b": "Crucial", "04cd": "G.Skill", "029e": "Corsair", "0198": "Kingston", "04f1": "TeamGroup", "8551": "Qimonda" };
+function ramMaker(m) {
+  const t = String(m || "").trim(), k = t.toLowerCase();
+  if (!k || /unknown|undefined|^0+$/.test(k)) return "";
+  if (RAM_MAKERS[k]) return RAM_MAKERS[k];
+  for (const [w, n] of [["samsung", "Samsung"], ["hynix", "SK Hynix"], ["micron", "Micron"], ["crucial", "Crucial"], ["kingston", "Kingston"], ["corsair", "Corsair"], ["skill", "G.Skill"]]) if (k.includes(w)) return n;
+  return t;
+}
+/** What differs between the RAM sticks: [] when they match (or there's only one). */
+function ramMix(ram) {
+  if (ram.length < 2) return [];
+  const diff = (f) => new Set(ram.map(f).filter(Boolean)).size > 1;
+  const out = [];
+  if (diff((r) => ramMaker(r.maker))) out.push("brands");
+  if (diff((r) => r.size)) out.push("sizes");
+  if (diff((r) => r.speed)) out.push("rated speeds");
+  if (!out.length && diff((r) => String(r.part || "").trim().toUpperCase())) out.push("models");
+  return out;
+}
+const andList = (a) => (a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]);
 const deg = (c) => (settings.units === "F" ? Math.round(c * 9 / 5 + 32) + "°F" : Math.round(c) + "°C");
 
 /* ---------- navigation: groups in the sidebar, tabs inside each group ---------- */
@@ -456,7 +477,7 @@ async function renderSpecs() {
   const screens = await getDisplays();
   card("Processor", s.cpu?.name, [["Cores", s.cpu?.cores], ["Threads", s.cpu?.threads], ["Max clock", s.cpu?.maxMhz ? (s.cpu.maxMhz / 1000).toFixed(2) + " GHz" : ""], ["Socket", s.cpu?.socket]]);
   gpus.forEach((g, i) => card(gpus.length > 1 ? `Graphics ${i + 1}` : "Graphics", g.name, [["Video memory", g.vram ? fmt(g.vram) : ""], ["Driver", g.driver], ["Driver date", g.driverDate ? `${g.driverDate} (${driverAge(g.driverDate)})` : ""], ["Display", g.width && !screens.length ? `${g.width} x ${g.height} @ ${g.hz} Hz` : ""]]));
-  const sticks = ram.map((r) => `<div class="stick"><span>${esc(r.slot)}</span><span>${fmt(r.size)} · ${esc(r.configured || r.speed)} MT/s</span><span class="muted">${esc(r.maker)} ${esc(r.part)}</span></div>`).join("");
+  const sticks = ram.map((r) => `<div class="stick"><span>${esc(r.slot)}</span><span>${fmt(r.size)} · ${esc(r.configured || r.speed)} MT/s</span><span class="muted">${esc(ramMaker(r.maker) || r.maker)} ${esc(r.part)}</span></div>`).join("");
   const rated = Math.max(...ram.map((r) => r.speed || 0), 0);
   const running = Math.max(...ram.map((r) => r.configured || 0), 0);
   const xmpNote = rated && running && running < rated ? `<div class="note">Your RAM is rated for ${rated} MT/s but running at ${running}. Turning on XMP/EXPO in the BIOS could give you free speed.</div>` : "";
@@ -465,7 +486,9 @@ async function renderSpecs() {
     const note = slow ? `<div class="note">This screen can run at <b>${d.max_hz} Hz</b> but is set to ${d.hz} Hz. Games and even the mouse feel much smoother at ${d.max_hz}. Pick it under Advanced display, Choose a refresh rate.<div class="ws-actions"><button class="btn primary small" data-openwin="display">Open display settings</button></div></div>` : "";
     card(screens.length > 1 ? `Screen ${i + 1}${d.primary ? " (main)" : ""}` : "Screen", d.name, [["Resolution", `${d.width} x ${d.height}`], ["Refresh rate", `${d.hz} Hz${d.max_hz > d.hz ? ` (can do ${d.max_hz} Hz)` : ""}`]], note);
   });
-  card("Memory", fmt(ramTotal), [["Sticks", `${ram.length}${s.ramSlots ? " of " + s.ramSlots + " slots" : ""}`], ["Speed", running ? running + " MT/s" : ""]], `<div class="ram-sticks">${sticks}</div>${xmpNote}`);
+  const mix = ramMix(ram);
+  const mixNote = mix.length ? `<div class="note">Your RAM sticks don't match: different ${andList(mix)}. Mixed sticks often can't run at their full speed together and can cause random crashes or blue screens. For a stable PC, use one matched kit (sticks bought together in one box). If you keep these, leave XMP/EXPO off.</div>` : "";
+  card("Memory", fmt(ramTotal), [["Sticks", `${ram.length}${s.ramSlots ? " of " + s.ramSlots + " slots" : ""}`], ["Speed", running ? running + " MT/s" : ""]], `<div class="ram-sticks">${sticks}</div>${mixNote}${mix.length ? "" : xmpNote}`);
   card("Motherboard", [s.board?.maker, s.board?.model].filter(Boolean).join(" "), [["BIOS", s.bios?.version], ["BIOS date", s.bios?.date]]);
   card("Windows", s.os?.name, [["Version", s.os?.version], ["Build", s.os?.build], ["Installed", s.os?.installed], ["Uptime", hours(s.os?.bootedHours)]]);
   card("Computer", s.computer?.name, [["Maker", s.computer?.maker], ["Model", s.computer?.model]]);
@@ -1001,7 +1024,10 @@ function demo(cmd, args = {}) {
   if (cmd === "specs") return wait({
     cpu: { name: "AMD Ryzen 9 7900 12-Core Processor", cores: 12, threads: 24, maxMhz: 3700, socket: "AM5" },
     gpu: [{ name: "NVIDIA GeForce RTX 4070 SUPER", driver: "32.0.16.2147", driverDate: "2026-03-04", vram: 12 * GB, width: 2560, height: 1440, hz: 165 }],
-    ram: [{ slot: "DIMM 1", maker: "G.Skill", part: "F5-6000J3038F16G", size: 16 * GB, speed: 6000, configured: 4800 }, { slot: "DIMM 2", maker: "G.Skill", part: "F5-6000J3038F16G", size: 16 * GB, speed: 6000, configured: 4800 }],
+    // Add #mixedram to the address to preview the mismatched RAM warning.
+    ram: location.hash.includes("mixedram")
+      ? [{ slot: "DIMM 1", maker: "80CE", part: "M378A1K43CB2-CTD", size: 8 * GB, speed: 2666, configured: 2133 }, { slot: "DIMM 2", maker: "SK Hynix", part: "HMA81GU6CJR8N-VK", size: 8 * GB, speed: 2666, configured: 2133 }, { slot: "DIMM 3", maker: "80CE", part: "M378A2K43DB1-CTD", size: 16 * GB, speed: 2666, configured: 2133 }]
+      : [{ slot: "DIMM 1", maker: "G.Skill", part: "F5-6000J3038F16G", size: 16 * GB, speed: 6000, configured: 4800 }, { slot: "DIMM 2", maker: "G.Skill", part: "F5-6000J3038F16G", size: 16 * GB, speed: 6000, configured: 4800 }],
     ramSlots: 4, board: { maker: "MSI", model: "MAG X670E TOMAHAWK WIFI" }, bios: { version: "1.A0", date: "2026-08-01" },
     os: { name: "Microsoft Windows 11 Pro", version: "10.0.26300", build: "26300", installed: "2026-06-01", bootedHours: 30 },
     computer: { name: "ANGELO-PC", maker: "Micro-Star International", model: "MS-7E12" },
@@ -1094,9 +1120,10 @@ function demo(cmd, args = {}) {
   if (cmd === "problems") { const n = Date.now() / 1000; return wait({ days: 30, read: true,
     blue_screens: [{ when: n - 3 * 86400, code: "0x116", name: "VIDEO_TDR_FAILURE", meaning: "Your graphics driver stopped responding. Update or reinstall the graphics driver, and undo any GPU overclock." }],
     shutdowns: [n - 12 * 86400], hardware: 0, hardware_last: 0,
+    gpu_resets: location.hash.includes("nogpu") ? 0 : 3, gpu_errors: location.hash.includes("nogpu") ? 0 : 1, gpu_last: n - 2 * 86400, gpu_maker: "NVIDIA",
     apps: [{ app: "RobloxPlayerBeta.exe", crashes: 4, hangs: 1, last: n - 86400 }, { app: "Discord.exe", crashes: 0, hangs: 2, last: n - 6 * 86400 }, { app: "explorer.exe", crashes: 1, hangs: 0, last: n - 20 * 86400 }] }, 900); }
   // Add #update to the address to preview the update banner.
-  if (cmd === "app_update_check") return wait({ current: "0.9.1", latest: location.hash.includes("update") ? "0.9.2" : null }, 100);
+  if (cmd === "app_update_check") return wait({ current: "0.10.0", latest: location.hash.includes("update") ? "0.10.1" : null }, 100);
   if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
@@ -1766,6 +1793,8 @@ async function healthChecks() {
     if (b) out.push([Math.min(20, 6 * b), `${b} blue ${b === 1 ? "screen" : "screens"} in the last 30 days`, b === 1 ? "Windows crashed once. See what caused it." : "Windows keeps crashing. See what's causing it.", "problems"]);
     if (sd >= 2) out.push([Math.min(10, 2 * sd), `${sd} sudden shutdowns in the last 30 days`, "The PC turned off without shutting down properly.", "problems"]);
     if (pb.hardware >= 5) out.push([8, `${pb.hardware} hardware errors in the last 30 days`, "Often an unstable overclock or XMP setting.", "problems"]);
+    const gn = (pb.gpu_resets || 0) + (pb.gpu_errors || 0);
+    if (gn >= 2) out.push([Math.min(10, 2 * gn), `Your graphics driver crashed ${gn} times in 30 days`, "Screen freezes, black flashes or games closing. See how to fix it.", "problems"]);
   }
   ovData = ov;
   for (const d of ov?.drives || []) {
@@ -1804,7 +1833,10 @@ async function healthChecks() {
   }
   const ram = arr(sp?.ram);
   const rated = Math.max(0, ...ram.map((r) => r.speed || 0)), running = Math.max(0, ...ram.map((r) => r.configured || 0));
-  if (rated && running && running < rated * 0.9) out.push([3, "Your RAM runs below its rated speed", `${running} of ${rated} MT/s. Turning on XMP or EXPO in the BIOS gives free speed.`, "specs"]);
+  const mix = ramMix(ram);
+  const crashy = pb?.read && (pb.blue_screens.length || pb.hardware >= 5);
+  if (mix.length) out.push([crashy ? 8 : 4, "Your RAM sticks don't match", `Different ${andList(mix)}. Mixed sticks can cause random crashes.${crashy ? " Your PC has been crashing, so this is worth fixing." : ""}`, "specs"]);
+  else if (rated && running && running < rated * 0.9) out.push([3, "Your RAM runs below its rated speed", `${running} of ${rated} MT/s. Turning on XMP or EXPO in the BIOS gives free speed.`, "specs"]);
   if (Array.isArray(updates)) {
     const n = updates.filter((u) => !upState[u.id]?.ok).length;
     if (n >= 10) out.push([6, `${n} apps have updates`, "Updates fix bugs and security holes.", "updates"]);
@@ -1874,7 +1906,7 @@ async function buildReport() {
   if (pb?.read) {
     L.push("", `Problems in the last ${pb.days} days:`);
     L.push(`  Blue screens: ${pb.blue_screens.length}${pb.blue_screens.length ? " (" + pb.blue_screens.slice(0, 5).map((b) => `${b.name || b.code} ${when(b.when)}`).join("; ") + ")" : ""}`);
-    L.push(`  Sudden shutdowns: ${pb.shutdowns.length}`, `  Hardware errors: ${pb.hardware}`);
+    L.push(`  Sudden shutdowns: ${pb.shutdowns.length}`, `  Hardware errors: ${pb.hardware}`, `  Graphics driver resets: ${pb.gpu_resets || 0}, driver errors: ${pb.gpu_errors || 0}${pb.gpu_maker ? ` (${pb.gpu_maker})` : ""}`);
     pb.apps.slice(0, 5).forEach((a) => L.push(`  ${a.app}: ${a.crashes} crashes, ${a.hangs} hangs`));
   }
   const devs = (await getDevices()) || [];
@@ -2051,20 +2083,26 @@ function renderProblems() {
   const p = problemsData;
   if (!p || !p.read) { $("#pb-body").innerHTML = '<div class="card muted">Telemetry couldn\'t read Windows\' logs on this PC.</div>'; return; }
   const appCount = p.apps.reduce((a, x) => a + x.crashes + x.hangs, 0);
-  const serious = p.blue_screens.length + p.shutdowns.length + (p.hardware ? 1 : 0);
+  const gr = p.gpu_resets || 0, ge = p.gpu_errors || 0, gn = gr + ge;
+  const serious = p.blue_screens.length + p.shutdowns.length + (p.hardware ? 1 : 0) + gn;
   const [cls, title, sub] = serious === 0 && appCount === 0 ? ["good", "No problems", "Nothing crashed in the last 30 days. Nice."]
     : serious === 0 ? ["good", "Windows is stable", `Only app crashes, ${appCount} in total. Those are usually the app's own bugs.`]
-    : p.blue_screens.length >= 3 || p.hardware >= 5 ? ["bad", "Your PC is crashing", "Look at the details below. Repeated crashes usually have one cause you can fix."]
+    : p.blue_screens.length >= 3 || p.hardware >= 5 || gn >= 5 ? ["bad", "Your PC is crashing", "Look at the details below. Repeated crashes usually have one cause you can fix."]
     : ["warn", "A few problems", "One off crashes happen. Keep an eye on it if they repeat."];
   const card = (head, body) => `<div class="card"><div class="card-title">${head}</div>${body}</div>`;
   const none = (t) => `<div class="muted">${t}</div>`;
   const bs = p.blue_screens.map((b) => `<div class="pb-row"><div><div class="pn">${esc(b.name || "Blue screen")} ${b.code ? `<span class="muted pb-code">${esc(b.code)}</span>` : ""}</div><div class="muted small">${esc(b.meaning)}</div></div><div class="muted small" title="${esc(when(b.when))}">${ago(b.when)}</div></div>`).join("");
   const sd = p.shutdowns.length ? `<div class="muted small" style="margin-bottom:8px">The PC turned off without shutting down properly. Causes: a power cut, holding the power button, a frozen PC, or a power supply or overheating problem if it happens during games.</div>` + p.shutdowns.slice(0, 8).map((t) => `<div class="pb-row"><div>${esc(when(t))}</div><div class="muted small">${ago(t)}</div></div>`).join("") : none("None. Every shutdown was a normal one.");
   const hw = p.hardware ? `<div class="pb-row"><div><div class="pn">${p.hardware} hardware ${p.hardware === 1 ? "error" : "errors"}</div><div class="muted small">Your CPU, memory or PCIe devices reported errors that Windows fixed on the fly. A few is fine. Many usually means an unstable overclock or XMP setting, or a loose or failing part.</div></div><div class="muted small">${ago(p.hardware_last)}</div></div>` : none("None reported.");
+  const app = p.gpu_maker === "NVIDIA" ? "the NVIDIA app" : p.gpu_maker === "AMD" ? "AMD Software" : "your graphics maker's app";
+  const gpu = gn ? `<div class="pb-row"><div><div class="pn">${[gr && `Stopped responding ${gr === 1 ? "once" : gr + " times"}`, ge && `${ge} driver ${ge === 1 ? "error" : "errors"}`].filter(Boolean).join(", ")}</div><div class="muted small">Your ${esc(p.gpu_maker || "graphics")} driver hit a problem and Windows restarted it. You'd notice the screen freezing or going black for a few seconds, or a game closing. ${gn < 3 ? "Once or twice can just be a game's bug." : "This keeps happening, so it has a cause you can fix."}</div></div><div class="muted small" title="${esc(when(p.gpu_last))}">${ago(p.gpu_last)}</div></div>`
+    + (gn >= 3 ? `<div class="note">Try these in order, and stop when it stops:<ol class="pb-steps"><li>Reinstall the graphics driver with a clean install (in ${app}, pick the clean install option).</li><li>Undo any graphics card overclock or undervolt (for example, reset MSI Afterburner to default).</li><li>Watch the graphics card temperature on the Sensors page while gaming. Over 85°C, clean the dust out.</li><li>Check that the power cables to the graphics card are pushed all the way in.</li><li>If it still happens, the card or power supply may be failing.</li></ol></div>` : "")
+    : none("No crashes. Your graphics driver has been stable.");
   const apps = p.apps.length ? p.apps.map((a) => `<div class="pb-row"><div><div class="pn">${esc(a.app)}</div><div class="muted small">${[a.crashes && `${a.crashes} ${a.crashes === 1 ? "crash" : "crashes"}`, a.hangs && (a.hangs === 1 ? "stopped responding once" : `stopped responding ${a.hangs} times`)].filter(Boolean).join(", ")}</div></div><div class="muted small">${ago(a.last)}</div></div>`).join("") + '<div class="muted small" style="margin-top:8px">Apps that crash a lot: update them on the App updates page, or reinstall them.</div>' : none("No app crashes.");
   $("#pb-body").innerHTML = `
     <div class="card pb-summary"><div class="pb-count"><div class="big ${cls}">${serious + appCount}</div><div class="muted small">in 30 days</div></div><div><div class="cta-title ${cls}">${title}</div><div class="muted">${sub}</div></div></div>
     ${card("Blue screens", bs || none("None. Windows hasn't crashed."))}
+    ${card("Graphics driver", gpu)}
     <div class="pb-grid">${card("Sudden shutdowns", sd)}${card("Hardware errors", hw)}</div>
     ${card("Apps that crashed", apps)}`;
 }
@@ -2286,6 +2324,27 @@ const DEMO_PRIVACY = [
   ["feedback", "Windows asks for feedback", "Pop ups asking you to rate Windows or give feedback.", true],
 ].map(([id, title, detail, on]) => ({ id, title, detail, on }));
 
+/* ---------- what's new (shown once after an update) ---------- */
+// Update this with each version bump: the popup only shows when NEWS.version matches the sidebar version.
+const NEWS = {
+  version: "0.10.0",
+  items: [
+    "Graphics driver crashes: the Problems page now catches your graphics driver freezing or resetting, and says how to fix it.",
+    "Mismatched RAM: Telemetry warns when your RAM sticks are different brands, sizes or speeds, which can cause random crashes.",
+    "This popup: after each update you'll see what changed. You can open it again from Settings.",
+  ],
+};
+const appVersion = () => $("#app-ver").textContent.replace(/^v/, "");
+function showNews() {
+  return confirmBox(`What's new in v${NEWS.version}`, `<ul class="news">${NEWS.items.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`, null, { no: "Nice" });
+}
+function maybeShowNews() {
+  const v = appVersion(), seen = localStorage.getItem("seenVersion");
+  localStorage.setItem("seenVersion", v);
+  // First launch gets no popup; only an update does. Add #news to the address to preview it.
+  if ((seen && seen !== v && NEWS.version === v) || (DEMO && location.hash.includes("news"))) setTimeout(showNews, DEMO ? 400 : 1200);
+}
+
 /* ---------- app updates (Telemetry itself) ---------- */
 let appUpdate = null;
 async function checkAppUpdate() {
@@ -2395,6 +2454,7 @@ document.addEventListener("click", async (e) => {
     toast("Cleared");
   }
 });
+$("#set-news").onclick = () => showNews();
 $("#set-reset").onclick = async () => {
   if (!(await confirmBox("Reset all settings?", "Simple view, start page, temperature unit, update checks and hidden tips go back to how they were at first. Saved history stays.", "Reset"))) return;
   settings = { ...SETTINGS_DEFAULT, hidden: [] }; saveSettings(); renderNav(); renderSettings(); renderHealth();
@@ -2408,3 +2468,4 @@ go(DEMO && location.hash.startsWith("#page=") ? location.hash.slice(6) : setting
 // Opened from the weekly check's "open Telemetry?" question: show the Clean page.
 call("weekly_launch_page").then((p) => { if (p) go(p); }).catch(() => {});
 if (settings.autoUpdate) setTimeout(checkAppUpdate, DEMO ? 300 : 4000);
+maybeShowNews();
