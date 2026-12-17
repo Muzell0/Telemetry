@@ -1,11 +1,11 @@
 {
   "name": "telemetry",
   "private": true,
-  "version": "0.10.1",
+  "version": "0.10.2",
   "scripts": {
     "tauri": "tauri",
     "dev": "tauri dev",
-    "build": "tauri build --no-bundle"
+    "build": "tauri build"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2"

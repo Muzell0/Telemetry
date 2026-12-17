@@ -2,6 +2,9 @@
 
 Every version of Telemetry, newest first. The app's **Update** button installs the newest one.
 
+## 0.10.2
+- **Installer:** Telemetry-Setup.exe installs Telemetry in Program Files with a Start menu entry, an optional desktop shortcut, and an uninstaller in Windows Settings (which also removes the weekly junk check). The plain Telemetry.exe is still there if you'd rather not install.
+
 ## 0.10.1
 - The What's new popup now also shows for people updating from 0.9 or older.
 

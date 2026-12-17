@@ -4,7 +4,7 @@ A PC health app for Windows: clean hidden junk, check drive health, fix common p
 
 ![icon](src-tauri/icons/128x128.png)
 
-**Download:** [Telemetry.exe](https://github.com/Muzell0/Telemetry/releases/download/latest/Telemetry.exe) · **What's new:** [CHANGELOG.md](CHANGELOG.md)
+**Download:** [Telemetry-Setup.exe](https://github.com/Muzell0/Telemetry/releases/download/latest/Telemetry-Setup.exe) (installer) or [Telemetry.exe](https://github.com/Muzell0/Telemetry/releases/download/latest/Telemetry.exe) (runs without installing) · **What's new:** [CHANGELOG.md](CHANGELOG.md)
 
 ## What it does
 The sidebar has eight groups, each with tabs for its pages.
@@ -36,14 +36,20 @@ Telemetry checks for a new version when it opens and shows an **Update** button 
 
 For maintainers: bump the version in `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `package.json` and the sidebar, add a CHANGELOG entry, and push to `main`. CI signs the build with the `TELEMETRY_UPDATE_KEY` Actions secret and publishes `latest.json` next to the exe. Pushes without a version bump offer nothing.
 
-## Getting the exe
-Every push to `main` builds `Telemetry.exe` on GitHub Actions and puts it on the **Latest build** release. Pushing a tag like `v1.0.0` makes a versioned release too.
+## Installing
+Run **Telemetry-Setup.exe**. It installs Telemetry in Program Files (you can pick another folder), adds it to the Start menu, and offers a desktop shortcut and to open Telemetry when it's done. If WebView2 is missing (rare on Windows 10/11), it downloads it. After that you can delete the setup file from Downloads.
 
-The exe asks for admin when it opens, because cleaning system caches and reading drive health need it. It isn't code-signed, so Windows SmartScreen shows "Windows protected your PC" the first time: click **More info > Run anyway**.
+To remove it: Windows Settings > Apps > Installed apps > Telemetry > Uninstall. That also removes the weekly junk check, and you can tick a box to clear its saved settings.
+
+**Telemetry.exe** is the same app without installing, if you'd rather keep it in a folder. Both update themselves the same way.
+
+Every push to `main` builds both on GitHub Actions and puts them on the **Latest build** release. Pushing a tag like `v1.0.0` makes a versioned release too.
+
+The app asks for admin when it opens, because cleaning system caches and reading drive health need it. It isn't code-signed, so Windows SmartScreen shows "Windows protected your PC" the first time: click **More info > Run anyway**.
 
 ## Developing
 - Needs Rust (stable), Node 18+, and the WebView2 runtime (built into Windows 10/11).
-- `npm install`, then `npm run dev` to run, `npm run build` for a release exe.
+- `npm install`, then `npm run dev` to run, `npm run build` for the exe and the installer (`src-tauri/target/release/bundle/nsis`). Extra installer steps are in `src-tauri/windows/hooks.nsh`.
 - The UI also opens in a normal browser (`src/index.html`) with demo data, which is handy for styling. `#page=<id>` opens a page.
 - `node scripts/ui-test.js` opens every page in Chromium and fails on errors (needs the `playwright` package). CI runs it and `cargo test` on every push.
 - Safety rules for every part of the app are in [CLAUDE.md](CLAUDE.md).
