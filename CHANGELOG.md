@@ -1,0 +1,86 @@
+# Changelog
+
+Every version of Telemetry, newest first. The app's **Update** button installs the newest one.
+
+## 0.9.1
+- The README now describes the app as it is today; version history moved here.
+
+## 0.9.0
+- **Weekly junk check:** turn it on in Settings and pick a day and time. Once a week Telemetry checks for junk in the background (the same scan as the Clean page). If it finds 500 MB or more, it asks whether to open the Clean page. It never deletes anything by itself, and if the PC is off at that time it checks the next time you sign in. It uses a Windows scheduled task called Telemetry\Weekly junk check.
+
+## 0.8.2
+- **Slowing down?** on Sensors: shows when the CPU slows down from heat or is held back by a power limit, and when an NVIDIA card slows down from heat, with what to do about it.
+
+## 0.8.1
+- **Old downloads** on the Space map: big files (50 MB or more) in Downloads that haven't changed in 2 months, with Open in Explorer. Only lists them.
+
+## 0.8.0
+- **Grouped layout:** the sidebar has 8 groups, each with tabs for its pages. Privacy and tweaks is split into Privacy, Gaming and Power.
+- **Settings page:** Simple view, start page, Celsius or Fahrenheit, update checks, hidden health tips, clearing saved history.
+- **Hide a health tip** with the x next to it.
+- **What wakes your PC** on the Power tab.
+
+## 0.7.6
+- **Space trend** on the Overview: how fast each drive is filling, and a warning when it will be full within 2 months.
+
+## 0.7.5
+- **Speed test history** with a "compared to usual" summary.
+
+## 0.7.4
+- **Memory test** on Problems: the last Windows Memory Diagnostic result and a button to run one.
+
+## 0.7.3
+- **Devices with problems** on Problems: anything Device Manager marks with a warning, explained.
+
+## 0.7.2
+- **Copy report for help** on the Overview.
+
+## 0.7.1
+- **Mouse acceleration** switch in the Gaming card.
+
+## 0.7.0
+- **Gaming switches:** Game Mode, background recording, Game Bar clips.
+
+## 0.6.9
+- **Screens** on Specs, with a warning when a high refresh rate monitor runs at 60 Hz.
+
+## 0.6.8
+- **Security card** on the Windows page: antivirus, virus definitions, last scan, firewall.
+
+## 0.6.7
+- **Graphics driver age** on Specs, with a health nudge when it's 6 months old or more.
+
+## 0.6.6
+- **Boot time** on Startup apps.
+- **Hibernation switch** that can turn hibernation back on too.
+
+## 0.6.0 to 0.6.5
+- **Problems page:** blue screens with the stop code in plain English, sudden shutdowns, hardware errors, app crashes.
+- **Battery health** on laptops.
+- **Windows page:** update status, failed updates, pending restarts, restore points.
+- **Your connection** on the Speed test page, with Fix DNS.
+- **Power plan switcher.**
+- **Duplicate finder** on the Space map.
+
+## 0.5.1 to 0.5.3
+- **Self-update:** a signed Update button.
+- **Startup apps explained:** what each app is and whether turning it off is safe.
+- **App updates queue:** one at a time with progress, and checking again mid-update no longer loses track.
+
+## 0.5.0
+- **Fast Space map** straight from the NTFS file table; hard links count once.
+- **Live speed test** numbers.
+- **Safer on shared PCs:** switches lock when opened with someone else's admin password.
+- Fixes: App updates no longer says "All up to date" when winget fails; a busy speed test server no longer reads as a slow connection.
+
+## 0.4.0
+- **Health score**, **Sensors**, **Privacy switches**, **NVIDIA shader cache cap**.
+
+## 0.3.0
+- **Startup apps**, **Processes**, **App updates** (winget), **Speed test**, **Drive speed test**.
+
+## 0.2.0
+- **Space map** and **Uninstall**.
+
+## 0.1.0
+- **Overview**, **Clean**, **Drives**, **Specs**.
