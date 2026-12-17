@@ -32,9 +32,9 @@ The sidebar has eight groups, each with tabs for its pages.
 It never touches games, programs, documents, downloads, photos, saves, or browser history and passwords. Anything that changes a setting can be switched back.
 
 ## Updates
-Telemetry checks for a new version when it opens and shows an **Update** button when one is out (turn the check off in Settings). Updates are signed: the app only installs an exe built and signed by this repo's GitHub Actions, and never goes back to an older version. Every change is listed in [CHANGELOG.md](CHANGELOG.md).
+Telemetry checks for a new version when it opens and shows an **Update** button when one is out (turn the check off in Settings). If you installed Telemetry, pressing Update runs the new installer quietly (a small progress bar, no questions) and reopens Telemetry, so Windows' Installed apps list shows the new version too. The portable exe swaps itself for the new one instead. Updates are signed: the app only runs an installer or exe built and signed by this repo's GitHub Actions, and never goes back to an older version. Every change is listed in [CHANGELOG.md](CHANGELOG.md).
 
-For maintainers: bump the version in `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `package.json` and the sidebar, add a CHANGELOG entry, and push to `main`. CI signs the build with the `TELEMETRY_UPDATE_KEY` Actions secret and publishes `latest.json` next to the exe. Pushes without a version bump offer nothing.
+For maintainers: bump the version in `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `package.json` and the sidebar, add a CHANGELOG entry, and push to `main`. CI signs the build with the `TELEMETRY_UPDATE_KEY` Actions secret and publishes `latest.json` (with signed hashes for both the exe and the installer) next to them. Pushes without a version bump offer nothing.
 
 ## Installing
 Run **Telemetry-Setup.exe**. It installs Telemetry in Program Files (you can pick another folder), adds it to the Start menu, and offers a desktop shortcut and to open Telemetry when it's done. If WebView2 is missing (rare on Windows 10/11), it downloads it. After that you can delete the setup file from Downloads.

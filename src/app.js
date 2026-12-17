@@ -1123,7 +1123,7 @@ function demo(cmd, args = {}) {
     gpu_resets: location.hash.includes("nogpu") ? 0 : 3, gpu_errors: location.hash.includes("nogpu") ? 0 : 1, gpu_last: n - 2 * 86400, gpu_maker: "NVIDIA",
     apps: [{ app: "RobloxPlayerBeta.exe", crashes: 4, hangs: 1, last: n - 86400 }, { app: "Discord.exe", crashes: 0, hangs: 2, last: n - 6 * 86400 }, { app: "explorer.exe", crashes: 1, hangs: 0, last: n - 20 * 86400 }] }, 900); }
   // Add #update to the address to preview the update banner.
-  if (cmd === "app_update_check") return wait({ current: "0.10.2", latest: location.hash.includes("update") ? "0.10.3" : null }, 100);
+  if (cmd === "app_update_check") return wait({ current: "0.10.3", latest: location.hash.includes("update") ? "0.10.4" : null }, 100);
   if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
@@ -2327,9 +2327,10 @@ const DEMO_PRIVACY = [
 /* ---------- what's new (shown once after an update) ---------- */
 // Update this with each version bump: the popup only shows when NEWS.version matches the sidebar version.
 const NEWS = {
-  version: "0.10.2",
+  version: "0.10.3",
   items: [
-    "Telemetry has an installer now: get Telemetry-Setup.exe from the download page. It puts Telemetry in Program Files with a Start menu entry and a proper uninstaller. Your settings carry over, and you can delete the old Telemetry.exe from Downloads after.",
+    "Telemetry has an installer: get Telemetry-Setup.exe from the download page. It puts Telemetry in Program Files with a Start menu entry and a proper uninstaller. Your settings carry over, and you can delete the old Telemetry.exe from Downloads after.",
+    "If you installed it, updates now run the installer quietly and reopen Telemetry, so Windows' app list always shows the right version.",
     "Graphics driver crashes: the Problems page catches your graphics driver freezing or resetting, and says how to fix it.",
     "Mismatched RAM: Telemetry warns when your RAM sticks are different brands, sizes or speeds, which can cause random crashes.",
   ],

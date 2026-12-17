@@ -83,7 +83,7 @@ jobs:
           if (-not $env:TELEMETRY_UPDATE_KEY) { "No TELEMETRY_UPDATE_KEY secret, skipping"; exit 0 }
           $v = (Select-String -Path src-tauri/Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
           python -m pip install --quiet cryptography
-          python scripts/sign_update.py dist/Telemetry.exe $v
+          python scripts/sign_update.py dist/Telemetry.exe $v dist/Telemetry-Setup.exe
 
       # Releases don't count against the Actions artifact storage quota.
       - name: Publish rolling "latest" release

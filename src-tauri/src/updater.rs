@@ -1,4 +1,4 @@
-//! Built-in updater for the portable Telemetry.exe.
+//! Built-in updater, for both the installed app and the portable Telemetry.exe.
 //!
 //! On launch the app reads latest.json from the repo's "latest" release. If it names a
 //! newer version, the UI offers an update. Installing downloads the new exe next to the
@@ -10,6 +10,12 @@
 //! Then it renames the running exe to Telemetry.old (Windows allows renaming a running
 //! exe), puts the new one in its place, starts it and quits. The .old file is removed on
 //! the next launch. Nothing else on the PC is touched.
+//!
+//! Installed copies (an uninstall.exe from the installer sits next to the exe) instead get
+//! Telemetry-Setup.exe, checked the same way against its own signed hash, saved inside the
+//! install folder (only admins can write there) and run in passive mode with /UPDATE, so
+//! Windows' Installed apps list shows the right version. A small hidden PowerShell waits for
+//! Telemetry to close, runs the installer, deletes it and opens Telemetry again.
 
 use ed25519_dalek::{Signature, Verifier, VerifyingKey};
 use serde::{Deserialize, Serialize};
@@ -27,7 +33,15 @@ pub struct Manifest {
     pub version: String,
     pub sha256: String,
     pub sig: String,
+    /// Installer hash and signature. Missing in manifests from before 0.10.3.
+    #[serde(default)]
+    pub setup_sha256: String,
+    #[serde(default)]
+    pub setup_sig: String,
 }
+
+/// Name of the verified installer while it waits to run, inside the install folder.
+pub const SETUP_NAME: &str = "update-setup.exe";
 
 #[derive(Serialize)]
 pub struct UpdateInfo {
@@ -45,6 +59,11 @@ fn payload(version: &str, sha256: &str) -> String {
     format!("telemetry-update\n{version}\n{sha256}\n")
 }
 
+/// What gets signed for the installer. Must match setup_payload() in scripts/sign_update.py.
+fn setup_payload(version: &str, sha256: &str) -> String {
+    format!("telemetry-setup\n{version}\n{sha256}\n")
+}
+
 fn unhex(s: &str) -> Option<Vec<u8>> {
     let s = s.trim();
     if s.len() % 2 != 0 {
@@ -53,12 +72,21 @@ fn unhex(s: &str) -> Option<Vec<u8>> {
     (0..s.len()).step_by(2).map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok()).collect()
 }
 
-/// True if the manifest was signed by the key whose public half is `key_hex`.
-pub fn signed(m: &Manifest, key_hex: &str) -> bool {
-    let (Some(k), Some(s)) = (unhex(key_hex), unhex(&m.sig)) else { return false };
+fn verify(msg: &str, sig_hex: &str, key_hex: &str) -> bool {
+    let (Some(k), Some(s)) = (unhex(key_hex), unhex(sig_hex)) else { return false };
     let (Ok(k), Ok(s)) = (<[u8; 32]>::try_from(k), <[u8; 64]>::try_from(s)) else { return false };
     let Ok(vk) = VerifyingKey::from_bytes(&k) else { return false };
-    vk.verify(payload(&m.version, &m.sha256.to_lowercase()).as_bytes(), &Signature::from_bytes(&s)).is_ok()
+    vk.verify(msg.as_bytes(), &Signature::from_bytes(&s)).is_ok()
+}
+
+/// True if the manifest was signed by the key whose public half is `key_hex`.
+pub fn signed(m: &Manifest, key_hex: &str) -> bool {
+    verify(&payload(&m.version, &m.sha256.to_lowercase()), &m.sig, key_hex)
+}
+
+/// True if the manifest also carries a correctly signed installer hash.
+pub fn setup_signed(m: &Manifest, key_hex: &str) -> bool {
+    !m.setup_sha256.is_empty() && verify(&setup_payload(&m.version, &m.setup_sha256.to_lowercase()), &m.setup_sig, key_hex)
 }
 
 fn parts(v: &str) -> Option<(u64, u64, u64)> {
@@ -132,6 +160,63 @@ fn install(base: &str, exe: &Path, current: &str, key: &str) -> Result<String, S
     Ok(m.version)
 }
 
+/// True when Telemetry was put here by the installer.
+pub fn installed(exe: &Path) -> bool {
+    exe.parent().is_some_and(|d| d.join("uninstall.exe").is_file())
+}
+
+/// Download the installer into the install folder and check it. Returns its path and version.
+fn fetch_setup(base: &str, exe: &Path, current: &str, key: &str) -> Result<Option<(PathBuf, String)>, String> {
+    let m = check(base, current, key).ok_or("No newer version was found. Check your internet and try again.")?;
+    if !setup_signed(&m, key) {
+        return Ok(None); // an older release without a signed installer: use the exe swap
+    }
+    let dir = exe.parent().ok_or("Couldn't find Telemetry's folder.")?;
+    let setup = dir.join(SETUP_NAME);
+    let _ = std::fs::remove_file(&setup);
+    let ok = curl()
+        .args(["--max-time", "600", "-o"])
+        .arg(&setup)
+        .arg(format!("{base}/Telemetry-Setup.exe"))
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    if ok && sha256_file(&setup).is_some_and(|h| h.eq_ignore_ascii_case(m.setup_sha256.trim())) {
+        return Ok(Some((setup, m.version)));
+    }
+    let _ = std::fs::remove_file(&setup);
+    Err(if ok {
+        "The download didn't match the signed release, so it wasn't used. Try again later.".into()
+    } else {
+        "Couldn't download the update. Check your internet and try again.".into()
+    })
+}
+
+/// Hidden helper: wait for Telemetry to close, run the installer quietly, clean up, reopen.
+fn run_setup(setup: &Path, exe: &Path) -> Result<(), String> {
+    use crate::util::psq;
+    let script = format!(
+        "Wait-Process -Id {pid} -Timeout 60 -ErrorAction SilentlyContinue; \
+         Start-Process -FilePath {setup} -ArgumentList '/P','/UPDATE' -Wait; \
+         Remove-Item -LiteralPath {setup} -Force -ErrorAction SilentlyContinue; \
+         Start-Process -FilePath {exe}",
+        pid = std::process::id(),
+        setup = psq(&setup.to_string_lossy()),
+        exe = psq(&exe.to_string_lossy()),
+    );
+    let mut cmd = Command::new("powershell");
+    cmd.args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000 | 0x0000_0008); // CREATE_NO_WINDOW | DETACHED_PROCESS
+    }
+    cmd.spawn().map(|_| ()).map_err(|e| format!("Couldn't start the installer: {e}"))
+}
+
 fn this_exe() -> Option<PathBuf> {
     std::env::current_exe().ok()
 }
@@ -168,6 +253,18 @@ pub async fn app_update_install(app: tauri::AppHandle) -> Result<(), String> {
     let current = app.package_info().version.to_string();
     let exe = this_exe().ok_or("Couldn't find where Telemetry is running from.")?;
     let e = exe.clone();
+    let c = current.clone();
+    if installed(&exe) {
+        let got = tauri::async_runtime::spawn_blocking(move || fetch_setup(&base(), &e, &c, PUBLIC_KEY))
+            .await
+            .map_err(|e| e.to_string())??;
+        if let Some((setup, _)) = got {
+            run_setup(&setup, &exe)?;
+            app.exit(0);
+            return Ok(());
+        }
+    }
+    let e = exe.clone();
     tauri::async_runtime::spawn_blocking(move || install(&base(), &e, &current, PUBLIC_KEY))
         .await
         .map_err(|e| e.to_string())??;
@@ -190,7 +287,45 @@ mod tests {
         (k, p)
     }
     fn manifest(k: &SigningKey, version: &str, sha: &str) -> Manifest {
-        Manifest { version: version.into(), sha256: sha.into(), sig: hex(&k.sign(payload(version, sha).as_bytes()).to_bytes()) }
+        Manifest {
+            version: version.into(),
+            sha256: sha.into(),
+            sig: hex(&k.sign(payload(version, sha).as_bytes()).to_bytes()),
+            setup_sha256: String::new(),
+            setup_sig: String::new(),
+        }
+    }
+    fn with_setup(k: &SigningKey, mut m: Manifest, sha: &str) -> Manifest {
+        m.setup_sig = hex(&k.sign(setup_payload(&m.version, sha).as_bytes()).to_bytes());
+        m.setup_sha256 = sha.into();
+        m
+    }
+
+    #[test]
+    fn setup_signatures() {
+        let (k, p) = test_key();
+        let m = manifest(&k, "0.11.0", "ab");
+        assert!(!setup_signed(&m, &p)); // old manifests have none
+        let m = with_setup(&k, m, "cd");
+        assert!(setup_signed(&m, &p) && signed(&m, &p));
+        // The exe signature can't stand in for the installer's, or the other way round.
+        assert!(!setup_signed(&Manifest { setup_sig: m.sig.clone(), setup_sha256: m.sha256.clone(), ..m.clone() }, &p));
+        assert!(!setup_signed(&Manifest { setup_sha256: "ef".into(), ..m.clone() }, &p));
+        assert!(!setup_signed(&m, PUBLIC_KEY));
+        // Old manifests without the new fields still parse.
+        let old: Manifest = serde_json::from_str(r#"{"version":"0.9.0","sha256":"ab","sig":"00"}"#).unwrap();
+        assert!(old.setup_sha256.is_empty());
+    }
+
+    #[test]
+    fn installed_detection() {
+        let d = std::env::temp_dir().join(format!("telemetry-inst-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let exe = d.join("telemetry.exe");
+        assert!(!installed(&exe));
+        std::fs::write(d.join("uninstall.exe"), b"x").unwrap();
+        assert!(installed(&exe));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
@@ -229,7 +364,14 @@ mod tests {
         std::fs::write(dir.join("Telemetry.exe"), &new_exe).unwrap();
         let sha = hex(&Sha256::digest(&new_exe));
         let write = |m: &Manifest| {
-            std::fs::write(dir.join("latest.json"), format!(r#"{{"version":"{}","sha256":"{}","sig":"{}"}}"#, m.version, m.sha256, m.sig)).unwrap()
+            std::fs::write(
+                dir.join("latest.json"),
+                format!(
+                    r#"{{"version":"{}","sha256":"{}","sig":"{}","setup_sha256":"{}","setup_sig":"{}"}}"#,
+                    m.version, m.sha256, m.sig, m.setup_sha256, m.setup_sig
+                ),
+            )
+            .unwrap()
         };
         let app = std::env::temp_dir().join(format!("telemetry-upd-{}", std::process::id()));
         std::fs::create_dir_all(&app).unwrap();
@@ -252,6 +394,23 @@ mod tests {
         assert_eq!(install(&url, &exe, "0.5.0", &p).unwrap(), "0.6.0");
         assert_eq!(std::fs::read(&exe).unwrap(), new_exe);
         assert_eq!(std::fs::read(exe.with_extension("old")).unwrap(), b"old");
+
+        // Installed copy: the installer is fetched and checked instead.
+        let setup_bytes = b"installer bytes".repeat(500);
+        std::fs::write(dir.join("Telemetry-Setup.exe"), &setup_bytes).unwrap();
+        let ssha = hex(&Sha256::digest(&setup_bytes));
+        // No signed installer in the manifest: falls back to the exe swap.
+        write(&manifest(&k, "0.7.0", &sha));
+        assert!(fetch_setup(&url, &exe, "0.6.0", &p).unwrap().is_none());
+        // Wrong installer hash: refused and nothing left behind.
+        write(&with_setup(&k, manifest(&k, "0.7.0", &sha), &"0".repeat(64)));
+        assert!(fetch_setup(&url, &exe, "0.6.0", &p).is_err());
+        assert!(!app.join(SETUP_NAME).exists());
+        // The real thing.
+        write(&with_setup(&k, manifest(&k, "0.7.0", &sha), &ssha));
+        let (path, v) = fetch_setup(&url, &exe, "0.6.0", &p).unwrap().unwrap();
+        assert_eq!((path, v.as_str()), (app.join(SETUP_NAME), "0.7.0"));
+        assert_eq!(std::fs::read(app.join(SETUP_NAME)).unwrap(), setup_bytes);
         let _ = std::fs::remove_dir_all(&app);
     }
 
@@ -261,6 +420,11 @@ mod tests {
     fn real_key_matches_ci_script() {
         let Ok(p) = std::env::var("TELEMETRY_UPDATE_SIGNED_JSON") else { return };
         let m: Manifest = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
-        assert!(signed(&m, PUBLIC_KEY));
+        // TELEMETRY_UPDATE_TEST_KEY=1 means it was signed with the test key (07 repeated).
+        let key = if std::env::var("TELEMETRY_UPDATE_TEST_KEY").is_ok() { test_key().1 } else { PUBLIC_KEY.to_string() };
+        assert!(signed(&m, &key));
+        if !m.setup_sha256.is_empty() {
+            assert!(setup_signed(&m, &key));
+        }
     }
 }

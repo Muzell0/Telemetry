@@ -2,6 +2,9 @@
 
 Every version of Telemetry, newest first. The app's **Update** button installs the newest one.
 
+## 0.10.3
+- **Updates through the installer:** if you installed Telemetry, the Update button now runs the new installer quietly and reopens Telemetry, so Windows' Installed apps list shows the right version. The installer is signed and checked the same way as the exe. The portable exe still updates itself as before.
+
 ## 0.10.2
 - **Installer:** Telemetry-Setup.exe installs Telemetry in Program Files with a Start menu entry, an optional desktop shortcut, and an uninstaller in Windows Settings (which also removes the weekly junk check). The plain Telemetry.exe is still there if you'd rather not install.
 
