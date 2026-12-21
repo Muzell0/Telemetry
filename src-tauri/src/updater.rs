@@ -237,6 +237,12 @@ pub fn cleanup() {
     });
 }
 
+/// True when this copy was put in place by the installer (shown in Settings and the report).
+#[tauri::command]
+pub fn app_installed() -> bool {
+    this_exe().is_some_and(|e| installed(&e))
+}
+
 #[tauri::command]
 pub async fn app_update_check(app: tauri::AppHandle) -> UpdateInfo {
     let current = app.package_info().version.to_string();

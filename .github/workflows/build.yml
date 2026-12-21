@@ -1,14 +1,24 @@
-name: Build Telemetry.exe
+name: Build Telemetry
 
+# Builds Telemetry.exe and Telemetry-Setup.exe, and on main replaces the rolling "Latest build"
+# release (tag latest). Releases don't count against the Actions artifact quota, so this never
+# uses upload-artifact. Pushes that only change docs don't need a new build.
 on:
   push:
     branches: [main]
     tags: ["v*"]
+    paths-ignore: ["**.md"]
   pull_request:
+    paths-ignore: ["**.md"]
   workflow_dispatch:
 
 permissions:
   contents: write
+
+# One build per branch at a time, so two quick pushes can't fight over the release.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   # The demo UI in a real browser, plus the Rust unit tests. Runs next to the Windows build.

@@ -1124,6 +1124,8 @@ function demo(cmd, args = {}) {
   if (cmd === "weekly_status") return wait({ ...DEMO_WEEKLY }, 150);
   if (cmd === "weekly_set") { Object.assign(DEMO_WEEKLY, args.req); return wait({ ...DEMO_WEEKLY }, 400); }
   if (cmd === "weekly_launch_page") return wait(null, 50);
+  // Add #portable to the address to preview Settings for a copy that isn't installed.
+  if (cmd === "app_installed") return wait(!location.hash.includes("portable"), 50);
   if (cmd === "gaming_ready") return wait(location.hash.includes("notready") ? { gpu_scheduling: false, rebar: false } : { gpu_scheduling: true, rebar: true }, 300);
   if (cmd === "gaming_list") return wait(DEMO_GAMING.map((x) => ({ ...x })), 200);
   if (cmd === "gaming_set") { DEMO_GAMING.find((x) => x.id === args.id).on = args.on; return wait(args.on, 150); }
@@ -1161,7 +1163,7 @@ function demo(cmd, args = {}) {
     gpu_resets: location.hash.includes("nogpu") ? 0 : 3, gpu_errors: location.hash.includes("nogpu") ? 0 : 1, gpu_last: n - 2 * 86400, gpu_maker: "NVIDIA",
     apps: [{ app: "RobloxPlayerBeta.exe", crashes: 4, hangs: 1, last: n - 86400 }, { app: "Discord.exe", crashes: 0, hangs: 2, last: n - 6 * 86400 }, { app: "explorer.exe", crashes: 1, hangs: 0, last: n - 20 * 86400 }] }, 900); }
   // Add #update to the address to preview the update banner.
-  if (cmd === "app_update_check") return wait({ current: "0.11.0", latest: location.hash.includes("update") ? "0.11.1" : null }, 100);
+  if (cmd === "app_update_check") return wait({ current: "0.11.1", latest: location.hash.includes("update") ? "0.11.2" : null }, 100);
   if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
@@ -1935,7 +1937,8 @@ async function buildReport() {
   ]);
   const pb = problemsData;
   const L = [];
-  L.push(`Telemetry report (v${$("#app-ver")?.textContent?.replace(/^v/, "") || "?"}), ${new Date().toLocaleString()}`);
+  const inst = await getInstalled();
+  L.push(`Telemetry report (v${$("#app-ver")?.textContent?.replace(/^v/, "") || "?"}${inst === true ? ", installed" : inst === false ? ", portable" : ""}), ${new Date().toLocaleString()}`);
   if (lastHealth) {
     L.push("", `Health score: ${lastHealth.score}/100, ${lastHealth.label}`);
     lastHealth.checks.forEach(([pts, t, d]) => L.push(`  -${pts} ${t}. ${d}`));
@@ -2427,12 +2430,15 @@ const DEMO_PRIVACY = [
 /* ---------- what's new (shown once after an update) ---------- */
 // Update this with each version bump: the popup only shows when NEWS.version matches the sidebar version.
 const NEWS = {
-  version: "0.11.0",
+  version: "0.11.1",
   items: [
     "Ready for games? A checklist on the Gaming page: refresh rate, RAM speed, game settings, GPU scheduling, Resizable BAR, driver age and power plan, with how to fix each one.",
-    "Apps for hardware you don't have: the Uninstall page spots leftover lighting and control apps from other brands (like ASUS or Gigabyte software on an MSI board) and old graphics software.",
+    "Apps for hardware you don't have: the Uninstall page spots leftover lighting and control apps from other brands and old graphics software.",
+    "Settings now says whether Telemetry is installed. If it isn't, there's a button to get the installer.",
   ],
 };
+let installedP;
+const getInstalled = () => (installedP ??= call("app_installed").catch(() => null));
 const appVersion = () => $("#app-ver").textContent.replace(/^v/, "");
 function showNews() {
   return confirmBox(`What's new in v${NEWS.version}`, `<ul class="news">${NEWS.items.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`, null, { no: "Nice" });
@@ -2519,7 +2525,11 @@ function renderSettings() {
   $("#set-autoupd").checked = settings.autoUpdate;
   $("#set-start").innerHTML = GROUPS.filter((g) => g.id !== "settings").map((g) => `<option value="${g.pages[0][0]}">${esc(g.label)}</option>`).join("");
   $("#set-start").value = GROUPS.some((g) => g.pages[0][0] === settings.start) ? settings.start : "overview";
-  $("#set-ver").textContent = `You have ${$("#app-ver").textContent}.`;
+  getInstalled().then((inst) => {
+    $("#set-ver").innerHTML = inst === false
+      ? `You have ${esc($("#app-ver").textContent)}, running without installing. The installer gives Telemetry a Start menu entry and a proper uninstaller. <button class="btn ghost small" data-openwin="download">Get the installer</button>`
+      : `You have ${esc($("#app-ver").textContent)}${inst ? ", installed" : ""}.`;
+  });
   $("#set-hidden").innerHTML = settings.hidden.length
     ? settings.hidden.map((h, i) => `<div class="pb-row"><div>${esc(h)}</div><button class="btn ghost small" data-unhide="${i}">Show again</button></div>`).join("")
     : '<div class="muted small">None hidden.</div>';
