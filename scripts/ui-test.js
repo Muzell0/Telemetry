@@ -52,6 +52,25 @@ const url = "file://" + path.resolve(__dirname, "../src/index.html");
   await p.evaluate(() => go("specs"));
   await p.waitForTimeout(1500);
   if (!(await p.textContent("#page-specs")).includes("don't match")) errs.push("mixed RAM note missing");
+  // Change history: flip a privacy switch, then undo it from Settings.
+  await p.goto(url); await p.reload(); await p.waitForTimeout(1200);
+  await p.evaluate(() => go("privacy")); await p.waitForTimeout(1200);
+  const pv = await p.$eval("[data-pv]", (e) => ({ id: e.dataset.pv, on: e.checked }));
+  await p.click(`[data-pv="${pv.id}"]`); await p.waitForTimeout(800);
+  await p.evaluate(() => go("settings")); await p.waitForTimeout(800);
+  if (!(await p.$("[data-undo]"))) errs.push("change history: no Undo button");
+  else {
+    await p.click("[data-undo]"); await p.waitForTimeout(800);
+    await p.evaluate(() => go("privacy")); await p.waitForTimeout(1200);
+    if ((await p.$eval(`[data-pv="${pv.id}"]`, (e) => e.checked)) !== pv.on) errs.push("change history: Undo didn't put the switch back");
+  }
+  // Recordings card.
+  await p.evaluate(() => go("space")); await p.waitForTimeout(800);
+  await p.click("#rc-go"); await p.waitForTimeout(1500);
+  if (!(await p.textContent("#rc-body")).includes("Medal")) errs.push("recordings card empty");
+  // First launch tour.
+  await p.goto(url + "#tour"); await p.reload(); await p.waitForTimeout(1200);
+  if (!(await p.textContent("#modal-title")).includes("Welcome")) errs.push("tour did not show");
   await b.close();
 
   if (errs.length) {

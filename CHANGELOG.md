@@ -2,6 +2,11 @@
 
 Every version of Telemetry, newest first. The app's **Update** button installs the newest one.
 
+## 0.12.0
+- **Changes Telemetry made** in Settings: every change Telemetry makes is listed with its date, and the ones that can be reversed (privacy and gaming switches, power plan, hibernation, startup apps, NVIDIA shader cache cap) have an **Undo** button. Cleaning, uninstalling and ending tasks are listed too, marked as can't be undone.
+- **Game clips and recordings** on the Space map: how much space Medal, NVIDIA, Xbox Game Bar, AMD ReLive, OBS and Outplayed videos take, by app, with the biggest videos. Only lists them.
+- **First launch tour:** four short cards for new users. Open it again from Settings.
+
 ## 0.11.1
 - Settings shows whether Telemetry is installed. A copy that isn't installed gets a **Get the installer** button, and the help report says which one you have.
 - The README starts with the download link and a short Install section. Docs-only changes no longer trigger a new build.

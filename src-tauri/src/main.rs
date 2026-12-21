@@ -9,6 +9,7 @@ mod gaming;
 mod devices;
 mod wake;
 mod downloads;
+mod recordings;
 mod clean;
 mod dupes;
 mod mft;
@@ -66,6 +67,7 @@ fn main() {
             devices::device_problems,
             wake::wake_info,
             downloads::old_downloads,
+            recordings::recordings,
             problems::memory_test,
             gaming::gaming_list,
             gaming::gaming_set,
