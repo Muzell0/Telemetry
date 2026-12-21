@@ -82,6 +82,7 @@ fn main() {
             winsys::restore_enable,
             winsys::open_windows,
             updater::app_update_check,
+            updater::app_installed,
             updater::app_update_install,
             updates::updates_list,
             updates::update_app,

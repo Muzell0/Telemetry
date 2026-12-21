@@ -1,10 +1,25 @@
 # Telemetry
 
-A PC health app for Windows: clean hidden junk, check drive health, fix common problems and see every spec in one place. Built with [Tauri](https://tauri.app) (Rust + HTML/CSS/JS), so the exe is small and fast.
+**Download:** [Telemetry-Setup.exe](https://github.com/Muzell0/Telemetry/releases/download/latest/Telemetry-Setup.exe) (installer) · [Telemetry.exe](https://github.com/Muzell0/Telemetry/releases/download/latest/Telemetry.exe) (runs without installing) · [What's new](CHANGELOG.md)
+
+A PC health app for Windows: clean hidden junk, check drive health, fix common problems and see every spec in one place. Built with [Tauri](https://tauri.app) (Rust + HTML/CSS/JS), so it's small and fast.
 
 ![icon](src-tauri/icons/128x128.png)
 
-**Download:** [Telemetry-Setup.exe](https://github.com/Muzell0/Telemetry/releases/download/latest/Telemetry-Setup.exe) (installer) or [Telemetry.exe](https://github.com/Muzell0/Telemetry/releases/download/latest/Telemetry.exe) (runs without installing) · **What's new:** [CHANGELOG.md](CHANGELOG.md)
+## Install
+Download **Telemetry-Setup.exe** from the link at the top and run it. It's a normal Windows setup:
+
+- pick the folder (default `C:\Program Files\Telemetry`). It installs for everyone on the PC and asks for admin, because Telemetry itself runs as admin to clean system caches and read drive health,
+- choose whether to add a desktop shortcut, and whether to open Telemetry when it's done,
+- it adds Telemetry to the Start menu and to Settings > Apps. If WebView2 (the part of Windows that draws the app) is missing, it downloads it.
+
+Delete the setup file afterwards. Telemetry updates itself: when a new version is out it shows an **Update** button, and running the setup again repairs an install. Your settings stay put either way.
+
+**Uninstall:** Settings > Apps > Installed apps > Telemetry > Uninstall. It asks whether to delete Telemetry's saved settings too, and it removes the weekly junk check.
+
+**Windows protected your PC:** Telemetry isn't code-signed yet, so SmartScreen warns the first time you run the setup (or the exe). Click **More info > Run anyway**.
+
+Rather not install? **Telemetry.exe** is the same app in one file. Keep it in any folder; it updates itself too.
 
 ## What it does
 The sidebar has eight groups, each with tabs for its pages.
@@ -34,18 +49,7 @@ It never touches games, programs, documents, downloads, photos, saves, or browse
 ## Updates
 Telemetry checks for a new version when it opens and shows an **Update** button when one is out (turn the check off in Settings). If you installed Telemetry, pressing Update runs the new installer quietly (a small progress bar, no questions) and reopens Telemetry, so Windows' Installed apps list shows the new version too. The portable exe swaps itself for the new one instead. Updates are signed: the app only runs an installer or exe built and signed by this repo's GitHub Actions, and never goes back to an older version. Every change is listed in [CHANGELOG.md](CHANGELOG.md).
 
-For maintainers: bump the version in `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `package.json` and the sidebar, add a CHANGELOG entry, and push to `main`. CI signs the build with the `TELEMETRY_UPDATE_KEY` Actions secret and publishes `latest.json` (with signed hashes for both the exe and the installer) next to them. Pushes without a version bump offer nothing.
-
-## Installing
-Run **Telemetry-Setup.exe**. It installs Telemetry in Program Files (you can pick another folder), adds it to the Start menu, and offers a desktop shortcut and to open Telemetry when it's done. If WebView2 is missing (rare on Windows 10/11), it downloads it. After that you can delete the setup file from Downloads.
-
-To remove it: Windows Settings > Apps > Installed apps > Telemetry > Uninstall. That also removes the weekly junk check, and you can tick a box to clear its saved settings.
-
-**Telemetry.exe** is the same app without installing, if you'd rather keep it in a folder. Both update themselves the same way.
-
-Every push to `main` builds both on GitHub Actions and puts them on the **Latest build** release. Pushing a tag like `v1.0.0` makes a versioned release too.
-
-The app asks for admin when it opens, because cleaning system caches and reading drive health need it. It isn't code-signed, so Windows SmartScreen shows "Windows protected your PC" the first time: click **More info > Run anyway**.
+For maintainers: bump the version in `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `package.json` and the sidebar, add a CHANGELOG entry, and push to `main`. CI builds the exe and the installer, signs them with the `TELEMETRY_UPDATE_KEY` Actions secret and replaces the **Latest build** release (tag `latest`) with both files and `latest.json` (their signed hashes). Pushes that only change `.md` files don't build. Pushes without a version bump offer nothing.
 
 ## Developing
 - Needs Rust (stable), Node 18+, and the WebView2 runtime (built into Windows 10/11).

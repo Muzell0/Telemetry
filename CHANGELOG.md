@@ -2,6 +2,10 @@
 
 Every version of Telemetry, newest first. The app's **Update** button installs the newest one.
 
+## 0.11.1
+- Settings shows whether Telemetry is installed. A copy that isn't installed gets a **Get the installer** button, and the help report says which one you have.
+- The README starts with the download link and a short Install section. Docs-only changes no longer trigger a new build.
+
 ## 0.11.0
 - **Ready for games?** on the Gaming page: a checklist of refresh rate, RAM speed (XMP/EXPO), Windows game settings, hardware GPU scheduling, Resizable BAR (NVIDIA), driver age and power plan, with how to fix each one.
 - **Apps for hardware you don't have** on the Uninstall page: lighting and control apps from a different motherboard brand than yours, and graphics software for a card you don't have, with an Uninstall button.

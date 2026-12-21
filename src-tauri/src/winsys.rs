@@ -187,6 +187,8 @@ const OPENABLE: &[(&str, &str, &[&str])] = &[
     ("security", "explorer.exe", &["windowsdefender:"]),
     ("display", "explorer.exe", &["ms-settings:display-advanced"]),
     ("graphics", "explorer.exe", &["ms-settings:display-advancedgraphics"]),
+    // Opens the installer download in the default browser (for portable copies).
+    ("download", "explorer.exe", &["https://github.com/Muzell0/Telemetry/releases/download/latest/Telemetry-Setup.exe"]),
     ("devices", "mmc.exe", &["devmgmt.msc"]),
     ("memtest", "mdsched.exe", &[]),
 ];
