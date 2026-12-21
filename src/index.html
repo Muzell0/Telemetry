@@ -16,7 +16,7 @@
       </div>
     </div>
     <nav id="nav"></nav>
-    <div class="sidebar-foot"><button class="btn primary small hidden" id="upd-btn"></button><span id="app-ver">v0.11.1</span></div>
+    <div class="sidebar-foot"><button class="btn primary small hidden" id="upd-btn"></button><span id="app-ver">v0.12.0</span></div>
   </aside>
 
   <main>
@@ -165,6 +165,16 @@
           <button class="btn primary" id="dp-go">Find duplicates</button>
         </div>
         <div id="dp-body"></div>
+      </div>
+      <div id="rc-card" class="card">
+        <div class="row-between dp-head">
+          <div>
+            <div class="card-title">Game clips and recordings</div>
+            <div class="muted small">Videos from Medal, the NVIDIA app, Xbox Game Bar, AMD ReLive, OBS and Outplayed, grouped by the app that made them. Clips add up fast. Telemetry only lists them.</div>
+          </div>
+          <button class="btn primary" id="rc-go">Look</button>
+        </div>
+        <div id="rc-body"></div>
       </div>
       <div id="od-card" class="card">
         <div class="row-between dp-head">
@@ -454,7 +464,7 @@
       <div class="card">
         <div class="card-title">Updates</div>
         <div class="pv-row"><div class="pv-text"><div class="pv-title">Check for Telemetry updates when it opens</div><div class="muted small">Only checks. Nothing installs until you press Update.</div></div><input type="checkbox" class="tog" id="set-autoupd" /></div>
-        <div class="row-between" style="margin-top:12px"><div class="muted small" id="set-ver"></div><div><button class="btn ghost small" id="set-news">What's new</button> <button class="btn ghost small" id="set-check">Check now</button></div></div>
+        <div class="row-between" style="margin-top:12px"><div class="muted small" id="set-ver"></div><div><button class="btn ghost small" id="set-tour">Show the tour</button> <button class="btn ghost small" id="set-news">What's new</button> <button class="btn ghost small" id="set-check">Check now</button></div></div>
       </div>
       <div class="card">
         <div class="card-title">Weekly junk check</div>
@@ -462,6 +472,11 @@
         <div class="pv-row" id="wk-when"><div class="pv-text"><div class="pv-title">When</div><div class="muted small">If your PC is off then, it checks the next time you sign in.</div></div><select id="wk-day" class="input"></select><select id="wk-hour" class="input"></select></div>
         <div class="muted small" id="wk-last" style="margin-top:8px"></div>
         <div class="note acct-note hidden">Telemetry was opened with another account's admin password, so this switch is locked. Sign in to that account to change it, or ask for your own account to be made an admin.</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Changes Telemetry made</div>
+        <div class="muted small">Every setting Telemetry changed on this PC, newest first. Press Undo to put one back the way it was.</div>
+        <div id="ch-body" style="margin-top:8px"></div>
       </div>
       <div class="card">
         <div class="card-title">Health score</div>
@@ -472,6 +487,7 @@
         <div class="card-title">Saved data</div>
         <div class="muted small">Telemetry keeps a few things on this PC to show history. Clearing them doesn't change anything else.</div>
         <div class="ws-actions">
+          <button class="btn ghost small" data-forget="changeLog">Clear the list of changes</button>
           <button class="btn ghost small" data-forget="speedHistory">Clear speed test history</button>
           <button class="btn ghost small" data-forget="spaceLog">Clear space trend</button>
           <button class="btn ghost small" data-forget="bench">Clear drive test results</button>

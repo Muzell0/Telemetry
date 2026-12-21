@@ -30,6 +30,8 @@ Angelo's Windows PC health app (Tauri v2: Rust backend, plain HTML/CSS/JS fronte
 - Devices (`devices.rs`) only reads Win32_PnPEntity; the UI only opens Device Manager.
 - Gaming switches (`gaming.rs`): only the HKCU values in `switches()` (Settings' Gaming page values), ids from the UI, same-user check like privacy. Mouse acceleration only via SPI_SETMOUSE to (6,10,1) or (0,0,0).
 - Gaming checklist (`gaming_ready` in gaming.rs) only reads HwSchMode and `nvidia-smi -q -d MEMORY`; fixes are Windows' own screens or BIOS advice. Leftover vendor apps (Uninstall page) only list; removal goes through the normal Uninstall flow and confirm.
+- Recordings (`recordings.rs`) only lists video files in the Videos folder and C:\Medal (no links followed); never deletes or moves.
+- Change history (`changeLog` in localStorage, hooked in `call()` in app.js): every change command is logged; Undo only calls the same command with the old value. Commands that can't be reversed are logged as such. New change commands go in `CHANGE_CMDS` and `describeChange()`.
 - Screens (`display.rs`) only read display modes (EnumDisplaySettingsW). Never call ChangeDisplaySettings; the UI opens Windows' advanced display settings instead.
 - Security (`security.rs`) only reads Security Center, Defender status and firewall profiles. It never turns anything on or off; the UI only opens Windows Security (`OPENABLE` id `security`).
 - Old downloads (`downloads.rs`) only lists big, old files in Downloads (no links followed); never deletes or moves.

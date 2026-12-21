@@ -24,10 +24,11 @@ Rather not install? **Telemetry.exe** is the same app in one file. Keep it in an
 ## What it does
 The sidebar has eight groups, each with tabs for its pages.
 
+- **First launch:** a short tour. **Settings** lists every change Telemetry made, with **Undo** for each one that can be put back (switches, power plan, hibernation, startup apps, shader cache cap).
 - **Overview:** a 0 to 100 health score with what's costing points and a Fix button for each, space left on every drive (and how fast it's filling), drive health at a glance, and **Copy report for help** to send someone a summary.
 - **Free up space**
   - **Clean:** finds the junk Windows never shows you and clears it after a preview: GPU shader caches, leftover driver installers, coding caches, app updater leftovers, browser and launcher caches, old Roblox versions, temp files, crash dumps, used Windows Update files. Optional: empty the Recycle Bin, turn off hibernation, run Windows' DISM cleanup. A weekly junk check can remind you.
-  - **Space map:** see what fills a drive, WizTree style, in seconds on NTFS. Also finds duplicate files and old big downloads (it only lists them).
+  - **Space map:** see what fills a drive, WizTree style, in seconds on NTFS. Also finds duplicate files, old big downloads, and how much space your game clips and recordings take (Medal, NVIDIA, Xbox Game Bar, OBS and more). It only lists them.
   - **Uninstall:** every installed program with its real size; runs the program's own uninstaller, then offers to remove leftovers after showing every path. Also spots apps for hardware you don't have, like ASUS lighting software on an MSI board.
 - **Speed up**
   - **Startup apps:** on/off switches like Task Manager's, with a plain explanation of each app and whether turning it off is safe. Shows your boot time.

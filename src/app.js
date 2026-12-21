@@ -16,9 +16,87 @@ function fmt(b) {
 }
 
 async function call(cmd, args) {
-  if (DEMO) return demo(cmd, args);
-  return T.core.invoke(cmd, args);
+  let ch = null;
+  if (CHANGE_CMDS.has(cmd) && !undoing) { try { ch = describeChange(cmd, args || {}); } catch { ch = null; } }
+  const r = DEMO ? await demo(cmd, args) : await T.core.invoke(cmd, args);
+  if (ch) { try { logChange(cmd, args || {}, r, ch); } catch { /* history is best effort */ } }
+  return r;
 }
+
+/* ---------- change history: everything Telemetry changed, with Undo where it can be undone ---------- */
+const CHANGE_CMDS = new Set(["startup_set", "privacy_set", "gaming_set", "power_plan_set", "hibernation_set", "nv_cache_set", "clean", "uninstall", "sweep", "process_end", "restore_point_create", "flush_dns"]);
+const CHANGE_PAGE = { startup_set: "startup", privacy_set: "privacy", gaming_set: "gaming", power_plan_set: "power", hibernation_set: "power", nv_cache_set: "gaming" };
+let undoing = false;
+function changeLog() {
+  try { const l = JSON.parse(localStorage.getItem("changeLog") || "[]"); return Array.isArray(l) ? l : []; } catch { return []; }
+}
+function saveChangeLog(l) { localStorage.setItem("changeLog", JSON.stringify(l.slice(0, 100))); }
+/** Plain words for a change, and the arguments that put it back (null when it can't be undone). */
+function describeChange(cmd, a) {
+  const onOff = (on) => (on ? "on" : "off");
+  switch (cmd) {
+    case "startup_set": return { text: `${startupItems.find((x) => x.id === a.id)?.name || "A startup app"} ${a.on ? "opens" : "no longer opens"} when you sign in`, undo: { id: a.id, on: !a.on } };
+    case "privacy_set": return { text: `Privacy: "${privacy.find((x) => x.id === a.id)?.title || a.id}" turned ${onOff(a.on)}`, undo: { id: a.id, on: !a.on } };
+    case "gaming_set": return { text: `Gaming: "${gaming.find((x) => x.id === a.id)?.title || a.id}" turned ${onOff(a.on)}`, undo: { id: a.id, on: !a.on } };
+    case "power_plan_set": {
+      const from = powerPlans.find((p) => p.active), to = powerPlans.find((p) => p.guid === a.guid);
+      return { text: `Power plan set to ${to?.name || "another plan"}${from ? ` (was ${from.name})` : ""}`, undo: from ? { guid: from.guid } : null };
+    }
+    case "hibernation_set": return { text: `Hibernation turned ${onOff(a.on)}`, undo: { on: !a.on } };
+    case "nv_cache_set": {
+      const was = nvInfo?.limit_mb;
+      return { text: `NVIDIA shader cache cap set to ${nvLabel(a.mb)}${was != null ? ` (was ${nvLabel(was)})` : ""}`, undo: was != null ? { mb: was } : null };
+    }
+    case "clean": return { text: "Cleaned junk files", undo: null };
+    case "uninstall": return { text: `Ran ${programs.find((p) => p.id === a.id)?.name || "a program"}'s uninstaller`, undo: null };
+    case "sweep": return { text: `Removed the leftover folder of ${programs.find((p) => p.id === a.id)?.name || "a program"}`, undo: null };
+    case "process_end": return { text: `Ended ${a.name}`, undo: null };
+    case "restore_point_create": return { text: "Made a restore point", undo: null };
+    case "flush_dns": return { text: "Fixed DNS (cleared Windows' address cache)", undo: null };
+  }
+  return null;
+}
+function logChange(cmd, a, r, ch) {
+  // A switch that didn't take isn't a change.
+  if (typeof r === "boolean" && "on" in a && r !== a.on) return;
+  if (cmd === "hibernation_set" && r && r.on !== a.on) return;
+  if (cmd === "flush_dns" && !r) return;
+  let text = ch.text;
+  if (cmd === "clean" && r?.freed_items) text = `Cleaned ${fmt(r.freed_items)} of junk files`;
+  if (cmd === "sweep" && r?.freed) text += ` (${fmt(r.freed)})`;
+  const l = changeLog();
+  l.unshift({ id: Date.now() + Math.random(), when: Date.now() / 1000, cmd, text, undo: ch.undo, page: CHANGE_PAGE[cmd] || null });
+  saveChangeLog(l);
+  if (currentPage === "settings") renderChanges();
+}
+function renderChanges() {
+  const l = changeLog();
+  $("#ch-body").innerHTML = l.length
+    ? l.slice(0, 40).map((e) => `<div class="pb-row"><div><div>${esc(e.text)}</div><div class="muted small">${esc(when(e.when))}</div></div>
+      <div>${e.undone ? '<span class="badge good">Undone</span>' : e.undo ? `<button class="btn ghost small" data-undo="${e.id}">Undo</button>` : '<span class="muted small">Can\'t be undone</span>'}</div></div>`).join("")
+    : '<div class="muted small">Nothing yet. Every change Telemetry makes shows up here.</div>';
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-undo]");
+  if (!b) return;
+  const l = changeLog(), entry = l.find((x) => String(x.id) === b.dataset.undo);
+  if (!entry?.undo || entry.undone) return;
+  b.disabled = true;
+  undoing = true;
+  try {
+    const r = await call(entry.cmd, entry.undo);
+    if (typeof r === "boolean" && "on" in entry.undo && r !== entry.undo.on) throw new Error("Windows didn't take that change.");
+    entry.undone = true;
+    saveChangeLog(l);
+    if (entry.page) loaded[entry.page] = false; // that page reloads next time
+    if (entry.cmd === "power_plan_set") powerPlans = r || powerPlans;
+    if (entry.cmd === "nv_cache_set") nvInfo = r || nvInfo;
+    toast("Undone");
+    renderHealth();
+  } catch (err) { toast(String(err)); }
+  undoing = false;
+  renderChanges();
+});
 
 function toast(msg) {
   const t = $("#toast");
@@ -176,6 +254,24 @@ $("#od-go").onclick = async () => {
     <div class="muted small">In ${esc(r.folder)}. Biggest first.</div>
     <div style="margin-top:8px">${r.files.map((f) => `<div class="pb-row"><div><div>${esc(f.name)}</div><div class="muted small">${KIND_NOTE[f.kind] || "File"} · ${fmt(f.size)} · last changed ${ago(f.modified)}</div></div>
       <button class="btn ghost small" data-reveal="${esc(f.path)}">Open in Explorer</button></div>`).join("")}</div>`;
+};
+
+/* ---------- game clips and recordings (only lists) ---------- */
+$("#rc-go").onclick = async () => {
+  const b = $("#rc-go");
+  b.disabled = true; b.textContent = "Looking...";
+  let r = null;
+  try { r = await call("recordings"); } catch (e) { toast(String(e)); }
+  b.disabled = false; b.textContent = "Look again";
+  if (!r || !r.count) { $("#rc-body").innerHTML = '<div class="muted" style="margin-top:10px">No clips or recordings found in your Videos folder.</div>'; return; }
+  const src = r.sources.map((x) => `<div class="pb-row"><div><div class="pn">${esc(x.name)}</div><div class="muted small">${x.count} ${x.count === 1 ? "video" : "videos"} · ${fmt(x.size)} · oldest from ${esc(ago(x.oldest))}</div></div>
+    <button class="btn ghost small" data-reveal="${esc(x.path)}">Open folder</button></div>`).join("");
+  const big = r.clips.slice(0, 10).map((f) => `<div class="pb-row"><div><div>${esc(f.name)}</div><div class="muted small">${esc(f.source)} · ${fmt(f.size)} · ${esc(ago(f.modified))}</div></div>
+    <button class="btn ghost small" data-reveal="${esc(f.path)}">Open in Explorer</button></div>`).join("");
+  $("#rc-body").innerHTML = `<div class="cta-title" style="margin-top:12px">${fmt(r.total)} in ${num(r.count)} ${r.count === 1 ? "video" : "videos"}</div>
+    <div class="muted small">To free space, delete clips you don't need in Explorer or in the app that made them. Deleting in Explorer sends them to the Recycle Bin, so empty it after.</div>
+    <div style="margin-top:8px">${src}</div>
+    <div class="card-title" style="margin-top:16px">Biggest videos</div>${big}`;
 };
 
 /* ---------- space trend: one free-space reading per drive per day, kept locally ---------- */
@@ -526,6 +622,7 @@ function spaceShow(id) {
   ["#sp-start", "#sp-scanning", "#sp-results"].forEach((s) => $(s).classList.toggle("hidden", s !== id));
   $("#dp-card").classList.toggle("hidden", id !== "#sp-start");
   $("#od-card").classList.toggle("hidden", id !== "#sp-start");
+  $("#rc-card").classList.toggle("hidden", id !== "#sp-start");
   $("#sp-new").classList.toggle("hidden", id !== "#sp-results");
 }
 
@@ -1129,6 +1226,14 @@ function demo(cmd, args = {}) {
   if (cmd === "gaming_ready") return wait(location.hash.includes("notready") ? { gpu_scheduling: false, rebar: false } : { gpu_scheduling: true, rebar: true }, 300);
   if (cmd === "gaming_list") return wait(DEMO_GAMING.map((x) => ({ ...x })), 200);
   if (cmd === "gaming_set") { DEMO_GAMING.find((x) => x.id === args.id).on = args.on; return wait(args.on, 150); }
+  if (cmd === "recordings") { const n = Date.now() / 1000, V = "C:\\Users\\you\\Videos"; return wait({ total: 96.4 * DGB, count: 412, sources: [
+    { name: "Medal", path: V + "\\Medal", size: 61.2 * DGB, count: 288, oldest: n - 400 * 86400 },
+    { name: "NVIDIA", path: V + "\\NVIDIA", size: 22.8 * DGB, count: 71, oldest: n - 200 * 86400 },
+    { name: "Videos folder (OBS saves here)", path: V, size: 9.1 * DGB, count: 12, oldest: n - 90 * 86400 },
+    { name: "Xbox Game Bar", path: V + "\\Captures", size: 3.3 * DGB, count: 41, oldest: n - 700 * 86400 }],
+    clips: [{ path: V + "\\NVIDIA\\Fortnite\\Fortnite 2026.03.02.mp4", name: "Fortnite 2026.03.02.mp4", source: "NVIDIA", size: 4.1 * DGB, modified: n - 280 * 86400 },
+      { path: V + "\\2026-05-11 21-04-33.mkv", name: "2026-05-11 21-04-33.mkv", source: "Videos folder (OBS saves here)", size: 3.2 * DGB, modified: n - 220 * 86400 },
+      { path: V + "\\Medal\\Clips\\Valorant ace.mp4", name: "Valorant ace.mp4", source: "Medal", size: 0.9 * DGB, modified: n - 30 * 86400 }] }, 900); }
   if (cmd === "old_downloads") { const n = Date.now() / 1000; return wait({ folder: "C:\\Users\\you\\Downloads", total: 14.2 * DGB, files: [
     { path: "C:\\Users\\you\\Downloads\\Win11_25H2_English_x64.iso", name: "Win11_25H2_English_x64.iso", size: 7.1 * DGB, modified: n - 200 * 86400, kind: "disk image" },
     { path: "C:\\Users\\you\\Downloads\\Call of Duty clips.zip", name: "Call of Duty clips.zip", size: 4.4 * DGB, modified: n - 95 * 86400, kind: "archive" },
@@ -1163,7 +1268,7 @@ function demo(cmd, args = {}) {
     gpu_resets: location.hash.includes("nogpu") ? 0 : 3, gpu_errors: location.hash.includes("nogpu") ? 0 : 1, gpu_last: n - 2 * 86400, gpu_maker: "NVIDIA",
     apps: [{ app: "RobloxPlayerBeta.exe", crashes: 4, hangs: 1, last: n - 86400 }, { app: "Discord.exe", crashes: 0, hangs: 2, last: n - 6 * 86400 }, { app: "explorer.exe", crashes: 1, hangs: 0, last: n - 20 * 86400 }] }, 900); }
   // Add #update to the address to preview the update banner.
-  if (cmd === "app_update_check") return wait({ current: "0.11.1", latest: location.hash.includes("update") ? "0.11.2" : null }, 100);
+  if (cmd === "app_update_check") return wait({ current: "0.12.0", latest: location.hash.includes("update") ? "0.12.1" : null }, 100);
   if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
@@ -2430,11 +2535,11 @@ const DEMO_PRIVACY = [
 /* ---------- what's new (shown once after an update) ---------- */
 // Update this with each version bump: the popup only shows when NEWS.version matches the sidebar version.
 const NEWS = {
-  version: "0.11.1",
+  version: "0.12.0",
   items: [
-    "Ready for games? A checklist on the Gaming page: refresh rate, RAM speed, game settings, GPU scheduling, Resizable BAR, driver age and power plan, with how to fix each one.",
-    "Apps for hardware you don't have: the Uninstall page spots leftover lighting and control apps from other brands and old graphics software.",
-    "Settings now says whether Telemetry is installed. If it isn't, there's a button to get the installer.",
+    "Undo: Settings now lists every change Telemetry made, with an Undo button for switches, power plan, hibernation, startup apps and the shader cache cap.",
+    "Game clips: the Space map shows how much space your Medal, NVIDIA, Xbox and OBS videos take, biggest first.",
+    "A short tour for new users. Open it from Settings any time.",
   ],
 };
 let installedP;
@@ -2443,10 +2548,25 @@ const appVersion = () => $("#app-ver").textContent.replace(/^v/, "");
 function showNews() {
   return confirmBox(`What's new in v${NEWS.version}`, `<ul class="news">${NEWS.items.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`, null, { no: "Nice" });
 }
+const TOUR = [
+  ["Welcome to Telemetry", "It checks your PC's health, frees up space and explains problems in plain words. Nothing changes on your PC unless you press a button, and anything that deletes files shows you a list first."],
+  ["Start with the Overview", "The health score shows what's costing points, with a <b>Fix</b> button for each. <b>Copy report for help</b> makes a summary you can send to someone who helps you with your PC."],
+  ["Free up space safely", "<b>Clean</b> finds junk Windows keeps hidden: caches, temp files, old installers. You see every item before anything is deleted. Your games, files and passwords are never touched."],
+  ["Changed your mind?", "<b>Settings</b> lists every change Telemetry made, with <b>Undo</b>. Turn on <b>Simple view</b> there if you'd like fewer pages."],
+];
+async function showTour() {
+  for (let i = 0; i < TOUR.length; i++) {
+    const last = i === TOUR.length - 1;
+    const next = await confirmBox(`${TOUR[i][0]} (${i + 1} of ${TOUR.length})`, TOUR[i][1], last ? "Let's go" : "Next", { no: last ? "Close" : "Skip" });
+    if (!next || last) return;
+  }
+}
 function maybeShowNews() {
   // Versions before 0.10 never saved seenVersion, but any earlier use saved a spaceLog.
   const v = appVersion(), seen = localStorage.getItem("seenVersion") || (localStorage.getItem("spaceLog") ? "old" : null);
   localStorage.setItem("seenVersion", v);
+  // A brand new user gets the tour instead. Add #tour to the address to preview it.
+  if ((!seen && !DEMO) || (DEMO && location.hash.includes("tour"))) { setTimeout(showTour, DEMO ? 400 : 1200); return; }
   // First launch gets no popup; only an update does. Add #news to the address to preview it.
   if ((seen && seen !== v && NEWS.version === v) || (DEMO && location.hash.includes("news"))) setTimeout(showNews, DEMO ? 400 : 1200);
 }
@@ -2520,6 +2640,7 @@ $("#wk-day").onchange = $("#wk-hour").onchange = () => { if (weekly && weekly.on
 
 function renderSettings() {
   loadWeekly();
+  renderChanges();
   $("#set-simple").checked = settings.simple;
   $("#set-units").value = settings.units;
   $("#set-autoupd").checked = settings.autoUpdate;
@@ -2565,6 +2686,7 @@ document.addEventListener("click", async (e) => {
   }
 });
 $("#set-news").onclick = () => showNews();
+$("#set-tour").onclick = () => showTour();
 $("#set-reset").onclick = async () => {
   if (!(await confirmBox("Reset all settings?", "Simple view, start page, temperature unit, update checks and hidden tips go back to how they were at first. Saved history stays.", "Reset"))) return;
   settings = { ...SETTINGS_DEFAULT, hidden: [] }; saveSettings(); renderNav(); renderSettings(); renderHealth();
