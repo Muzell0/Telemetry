@@ -119,8 +119,7 @@ fn mouse_state(on: bool) -> SwitchState {
     }
 }
 
-#[tauri::command]
-pub fn gaming_list() -> Vec<SwitchState> {
+fn gaming_list_now() -> Vec<SwitchState> {
     let mut v: Vec<SwitchState> = switches().iter().map(state).collect();
     if let Some(on) = mouse_get() {
         v.push(mouse_state(on));
@@ -128,8 +127,7 @@ pub fn gaming_list() -> Vec<SwitchState> {
     v
 }
 
-#[tauri::command]
-pub fn gaming_set(id: String, on: bool) -> Result<bool, String> {
+fn gaming_set_now(id: String, on: bool) -> Result<bool, String> {
     if id == MOUSE_ID {
         if !crate::util::same_user() {
             return Err(crate::util::OTHER_USER.into());
@@ -148,6 +146,18 @@ pub fn gaming_set(id: String, on: bool) -> Result<bool, String> {
         reg::set(key, name, v).map_err(|e| format!("Windows would not save the change: {e}"))?;
     }
     Ok(state(s).on)
+}
+
+/// Runs off the UI thread: the registry reads can take a moment.
+#[tauri::command]
+pub async fn gaming_list() -> Vec<SwitchState> {
+    tauri::async_runtime::spawn_blocking(gaming_list_now).await.unwrap_or_default()
+}
+
+/// Runs off the UI thread: the account check and registry work can take a moment.
+#[tauri::command]
+pub async fn gaming_set(id: String, on: bool) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || gaming_set_now(id, on)).await.map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

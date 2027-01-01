@@ -74,11 +74,10 @@ pub fn toggles() -> &'static [Toggle] {
         Toggle {
             id: "web_search",
             title: "Web results in Start search",
-            detail: "Searching in Start also searches Bing and shows web results. Takes effect after you sign out.",
-            vals: &[
-                (r"Software\Microsoft\Windows\CurrentVersion\Search", "BingSearchEnabled", 0, None),
-                (r"Software\Policies\Microsoft\Windows\Explorer", "DisableSearchBoxSuggestions", 1, None),
-            ],
+            // Only the user's own setting. The stronger switch lives under Policies, which is
+            // for schools and workplaces to set, so Telemetry leaves it alone.
+            detail: "Searching in Start also searches Bing and shows web results. Takes effect after you sign out. Some newer Windows 11 versions ignore this switch.",
+            vals: &[(r"Software\Microsoft\Windows\CurrentVersion\Search", "BingSearchEnabled", 0, None)],
         },
         Toggle {
             id: "app_tracking",
@@ -168,14 +167,12 @@ fn state(t: &Toggle) -> ToggleState {
     ToggleState { id: t.id.into(), title: t.title.into(), detail: t.detail.into(), on: is_on(&current, t.vals) }
 }
 
-#[tauri::command]
-pub fn privacy_list() -> Vec<ToggleState> {
+fn privacy_list_now() -> Vec<ToggleState> {
     toggles().iter().map(state).collect()
 }
 
 /// Turn a feature on (Windows' default) or off (private). Returns the new state.
-#[tauri::command]
-pub fn privacy_set(id: String, on: bool) -> Result<bool, String> {
+fn privacy_set_now(id: String, on: bool) -> Result<bool, String> {
     let t = toggles().iter().find(|t| t.id == id).ok_or("Unknown setting")?;
     if !crate::util::same_user() {
         return Err(crate::util::OTHER_USER.into());
@@ -185,6 +182,18 @@ pub fn privacy_set(id: String, on: bool) -> Result<bool, String> {
         reg::set(key, name, v).map_err(|e| format!("Windows would not save the change: {e}"))?;
     }
     Ok(state(t).on)
+}
+
+/// Runs off the UI thread: the registry reads can take a moment.
+#[tauri::command]
+pub async fn privacy_list() -> Vec<ToggleState> {
+    tauri::async_runtime::spawn_blocking(privacy_list_now).await.unwrap_or_default()
+}
+
+/// Runs off the UI thread: the account check and registry work can take a moment.
+#[tauri::command]
+pub async fn privacy_set(id: String, on: bool) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || privacy_set_now(id, on)).await.map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

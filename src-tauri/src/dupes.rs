@@ -117,6 +117,22 @@ fn distinct_files(paths: Vec<PathBuf>) -> Vec<PathBuf> {
     out
 }
 
+/// OneDrive and other cloud files that aren't on this PC yet. Reading one to compare it
+/// would make Windows download it, so they are skipped.
+fn cloud_only(m: &std::fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        // OFFLINE, RECALL_ON_OPEN, RECALL_ON_DATA_ACCESS
+        m.file_attributes() & (0x1000 | 0x4_0000 | 0x40_0000) != 0
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = m;
+        false
+    }
+}
+
 pub fn find(roots: &[PathBuf], min: u64, cancel: &AtomicBool, mut progress: impl FnMut(&str, u64, u64)) -> DupesResult {
     let mut res = DupesResult::default();
     let mut by_size: HashMap<u64, Vec<PathBuf>> = HashMap::new();
@@ -133,7 +149,7 @@ pub fn find(roots: &[PathBuf], min: u64, cancel: &AtomicBool, mut progress: impl
             }
             res.files_checked += 1;
             if let Ok(m) = e.metadata() {
-                if m.len() >= min {
+                if m.len() >= min && !cloud_only(&m) {
                     by_size.entry(m.len()).or_default().push(e.into_path());
                 }
             }

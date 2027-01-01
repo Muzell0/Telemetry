@@ -93,6 +93,38 @@ fn base_name(name: &str) -> String {
     n.strip_suffix(".exe").map(|s| s.to_string()).unwrap_or(n)
 }
 
+/// The process's exe path. sysinfo can't read it for many services (it needs more access
+/// than an admin gets without debug rights), so ask Windows with the lighter query-only access.
+fn exe_path(p: &sysinfo::Process) -> String {
+    let from_sysinfo = p.exe().map(|x| x.to_string_lossy().to_string()).unwrap_or_default();
+    if !from_sysinfo.is_empty() {
+        return from_sysinfo;
+    }
+    query_image(p.pid().as_u32()).unwrap_or_default()
+}
+
+#[cfg(windows)]
+fn query_image(pid: u32) -> Option<String> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return None;
+        }
+        let mut buf = [0u16; 1024];
+        let mut len = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(h, 0, buf.as_mut_ptr(), &mut len) != 0;
+        CloseHandle(h);
+        (ok && len > 0).then(|| String::from_utf16_lossy(&buf[..len as usize]))
+    }
+}
+
+#[cfg(not(windows))]
+fn query_image(_pid: u32) -> Option<String> {
+    None
+}
+
 /// Why a process can't be ended, or None when it's fine to end.
 pub fn end_problem(name: &str, exe: &str, windir: &str) -> Option<&'static str> {
     let n = base_name(name);
@@ -131,7 +163,7 @@ fn snapshot() -> ProcList {
         count += 1;
         let raw = p.name().to_string_lossy().to_string();
         let key = base_name(&raw);
-        let exe = p.exe().map(|x| x.to_string_lossy().to_string()).unwrap_or_default();
+        let exe = exe_path(p);
         let du = p.disk_usage();
         let disk = ((du.read_bytes + du.written_bytes) as f64 / secs) as u64;
         let e = map.entry(key.clone()).or_insert_with(|| AppUse {
@@ -219,12 +251,16 @@ fn end(name: &str) -> Result<usize, String> {
         if p.pid().as_u32() == me {
             return Err("That's Telemetry itself.".into());
         }
-        let exe = p.exe().map(|x| x.to_string_lossy().to_string()).unwrap_or_default();
+        let exe = exe_path(p);
         if let Some(why) = end_problem(&p.name().to_string_lossy(), &exe, &wd) {
             return Err(format!("Telemetry won't end this. {why}"));
         }
     }
-    Ok(targets.iter().filter(|p| p.kill()).count())
+    // sysinfo's kill() starts taskkill by bare name; run it by full path instead.
+    Ok(targets
+        .iter()
+        .filter(|p| crate::util::run("taskkill.exe", &["/PID", &p.pid().as_u32().to_string(), "/F"]))
+        .count())
 }
 
 #[tauri::command]

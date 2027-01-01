@@ -39,10 +39,10 @@ pub(crate) fn curl_path() -> String {
     {
         let root = crate::util::env("SystemRoot");
         let p = format!(r"{}\System32\curl.exe", if root.is_empty() { r"C:\Windows" } else { &root });
-        if std::path::Path::new(&p).exists() {
-            return p;
-        }
+        // Never fall back to a bare name on Windows (see util::sys_exe).
+        return p;
     }
+    #[allow(unreachable_code)]
     "curl".into()
 }
 

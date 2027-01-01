@@ -196,7 +196,7 @@ const OPENABLE: &[(&str, &str, &[&str])] = &[
 #[tauri::command]
 pub fn open_windows(id: String) -> Result<(), String> {
     let (_, prog, args) = OPENABLE.iter().find(|(i, _, _)| *i == id).ok_or("Unknown screen")?;
-    let mut cmd = std::process::Command::new(prog);
+    let mut cmd = std::process::Command::new(crate::util::sys_exe(prog));
     cmd.args(*args);
     cmd.spawn().map(|_| ()).map_err(|e| e.to_string())
 }

@@ -11,12 +11,58 @@ fn hidden(cmd: &mut Command) -> &mut Command {
     cmd
 }
 
+/// The Windows folder, asked from Windows itself (not the SystemRoot variable).
+#[cfg(windows)]
+pub fn windows_dir() -> String {
+    use windows_sys::Win32::System::SystemInformation::GetSystemWindowsDirectoryW;
+    let mut buf = [0u16; 260];
+    let n = unsafe { GetSystemWindowsDirectoryW(buf.as_mut_ptr(), buf.len() as u32) } as usize;
+    if n > 0 && n < buf.len() {
+        return String::from_utf16_lossy(&buf[..n]);
+    }
+    let root = env("SystemRoot");
+    if root.is_empty() { r"C:\Windows".to_string() } else { root }
+}
+
+/// Full path for a Windows program given by bare name (powershell.exe, taskkill.exe, ...).
+/// Telemetry runs as admin and is often opened from Downloads. With a bare name, Windows
+/// looks in Telemetry's own folder first, so a file dropped there with the same name would
+/// run as admin. A path that is already a path is returned as is. When the program isn't
+/// in System32 or the Windows folder, the returned path simply doesn't exist, so starting
+/// it fails instead of searching elsewhere.
+pub fn sys_exe(name: &str) -> String {
+    #[cfg(windows)]
+    {
+        if name.contains('\\') || name.contains('/') {
+            return name.to_string();
+        }
+        let win = windows_dir();
+        let lower = name.to_ascii_lowercase();
+        let file = if lower.ends_with(".exe") || lower.ends_with(".com") { name.to_string() } else { format!("{name}.exe") };
+        let stem = lower.trim_end_matches(".exe").to_string();
+        let candidates = match stem.as_str() {
+            "powershell" => vec![format!(r"{win}\System32\WindowsPowerShell\v1.0\powershell.exe")],
+            "explorer" => vec![format!(r"{win}\explorer.exe")],
+            // winget is an app alias in the user's WindowsApps folder.
+            "winget" => vec![format!(r"{}\Microsoft\WindowsApps\winget.exe", env("LOCALAPPDATA"))],
+            _ => vec![format!(r"{win}\System32\{file}"), format!(r"{win}\{file}")],
+        };
+        // symlink_metadata: app aliases are reparse points that plain metadata can't follow.
+        let first = candidates[0].clone();
+        candidates.into_iter().find(|p| std::fs::symlink_metadata(p).is_ok()).unwrap_or(first)
+    }
+    #[cfg(not(windows))]
+    {
+        name.to_string()
+    }
+}
+
 /// Run a PowerShell script and return its standard output (UTF-8).
 pub fn ps(script: &str) -> String {
     let full = format!(
         "[Console]::OutputEncoding = [Text.Encoding]::UTF8; $ErrorActionPreference = 'SilentlyContinue'; {script}"
     );
-    let mut cmd = Command::new("powershell.exe");
+    let mut cmd = Command::new(sys_exe("powershell.exe"));
     cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &full]);
     hidden(&mut cmd)
         .output()
@@ -26,19 +72,42 @@ pub fn ps(script: &str) -> String {
 
 /// Run a program with arguments, hidden, and wait for it. Returns true on exit code 0.
 pub fn run(program: &str, args: &[&str]) -> bool {
-    let mut cmd = Command::new(program);
+    let mut cmd = Command::new(sys_exe(program));
     cmd.args(args);
     hidden(&mut cmd).status().map(|s| s.success()).unwrap_or(false)
 }
 
 /// Run a program and capture its output.
 pub fn run_out(program: &str, args: &[&str]) -> String {
-    let mut cmd = Command::new(program);
+    let mut cmd = Command::new(sys_exe(program));
     cmd.args(args);
-    hidden(&mut cmd)
-        .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
-        .unwrap_or_default()
+    hidden(&mut cmd).output().map(|o| console_text(&o.stdout)).unwrap_or_default()
+}
+
+/// Text from a console program. Windows tools like powercfg and tasklist write in the
+/// console's old code page when piped (so "Höchstleistung" isn't UTF-8). Use UTF-8 when the
+/// bytes are valid UTF-8, otherwise decode with that code page.
+pub fn console_text(bytes: &[u8]) -> String {
+    if let Ok(s) = std::str::from_utf8(bytes) {
+        return s.to_string();
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Globalization::{MultiByteToWideChar, CP_OEMCP};
+        if let Ok(n) = i32::try_from(bytes.len()) {
+            unsafe {
+                let len = MultiByteToWideChar(CP_OEMCP, 0, bytes.as_ptr(), n, std::ptr::null_mut(), 0);
+                if len > 0 {
+                    let mut buf = vec![0u16; len as usize];
+                    let got = MultiByteToWideChar(CP_OEMCP, 0, bytes.as_ptr(), n, buf.as_mut_ptr(), len);
+                    if got > 0 {
+                        return String::from_utf16_lossy(&buf[..got as usize]);
+                    }
+                }
+            }
+        }
+    }
+    String::from_utf8_lossy(bytes).to_string()
 }
 
 pub fn env(key: &str) -> String {
@@ -108,8 +177,25 @@ pub fn disk_space(root: &str) -> (u64, u64) {
 }
 
 /// Names of running processes (lowercase, without .exe).
+/// A tasklist/taskkill filter for the session Telemetry runs in, so apps of another
+/// signed-in account are never seen or closed.
+pub fn session_filter() -> String {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
+    let me = sysinfo::Pid::from_u32(std::process::id());
+    let s = System::new()
+        .ok()
+        .and_then(|mut sys| {
+            sys.refresh_processes_specifics(ProcessesToUpdate::Some(&[me]), true, ProcessRefreshKind::nothing());
+            sys.process(me).and_then(|p| p.session_id()).map(|s| s.as_u32())
+        })
+        .unwrap_or(1);
+    format!("SESSION eq {s}")
+}
+
+/// Names of apps running in this session (lowercase, without .exe).
 pub fn running_processes() -> Vec<String> {
-    let out = run_out("tasklist.exe", &["/fo", "csv", "/nh"]);
+    let session = session_filter();
+    let out = run_out("tasklist.exe", &["/fo", "csv", "/nh", "/fi", &session]);
     let mut names: Vec<String> = out
         .lines()
         .filter_map(|l| l.split("\",\"").next())

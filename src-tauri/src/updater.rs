@@ -204,7 +204,7 @@ fn run_setup(setup: &Path, exe: &Path) -> Result<(), String> {
         setup = psq(&setup.to_string_lossy()),
         exe = psq(&exe.to_string_lossy()),
     );
-    let mut cmd = Command::new("powershell");
+    let mut cmd = Command::new(crate::util::sys_exe("powershell.exe"));
     cmd.args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script])
         .stdin(Stdio::null())
         .stdout(Stdio::null())

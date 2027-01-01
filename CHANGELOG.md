@@ -2,6 +2,21 @@
 
 Every version of Telemetry, newest first. The app's **Update** button installs the newest one.
 
+## 0.12.1
+A checkup of the code that changes things on your PC, before Telemetry's first run on real PCs.
+- **Closing open apps** before a clean only closes this account's apps, and no longer force-closes everything a launcher started (a game started from Steam could lose unsaved progress). "agent.exe" is no longer closed, since many programs use that name.
+- **Leftover sweep** after an uninstall is stricter: it checks every entry in Windows' installed list, hidden parts of programs included, and never removes anything inside someone's Documents, Desktop, Downloads, Pictures, Music, Videos or OneDrive.
+- **Weekly junk check:** only the installed copy (in Program Files) can turn it on, because the check runs Telemetry as admin. Opening Settings no longer changes the check. Saying Yes now opens Telemetry on its own, so it no longer closes after 30 minutes.
+- **Helper programs** (PowerShell, powercfg, taskkill and the rest) always run from the Windows folder, never from the folder Telemetry was opened from.
+- **Recycle Bin** size on Clean only counts your account's bin, which is the one that gets emptied.
+- **Duplicate finder** skips OneDrive files that aren't on this PC, so it no longer downloads them.
+- **Undo:** only the newest change to a setting can be undone; a shader cache size set in NVIDIA's own app isn't offered for Undo, since Telemetry can't set it back; undoing a privacy switch says it goes back to Windows' default.
+- **Processes:** apps and services that aren't part of Windows can be ended again; before, many showed "Windows protects this one" by mistake.
+- **App updates** on Chinese, Japanese and Korean Windows read winget's list correctly, and power plan names show correctly on non-English Windows.
+- **App updates** refuse to run when Telemetry was opened with another account's admin password, since they would update that account's apps.
+- **Privacy:** the web results switch no longer touches a setting that schools and workplaces control.
+- The privacy and gaming switches no longer freeze the window for a moment.
+
 ## 0.12.0
 - **Changes Telemetry made** in Settings: every change Telemetry makes is listed with its date, and the ones that can be reversed (privacy and gaming switches, power plan, hibernation, startup apps, NVIDIA shader cache cap) have an **Undo** button. Cleaning, uninstalling and ending tasks are listed too, marked as can't be undone.
 - **Game clips and recordings** on the Space map: how much space Medal, NVIDIA, Xbox Game Bar, AMD ReLive, OBS and Outplayed videos take, by app, with the biggest videos. Only lists them.

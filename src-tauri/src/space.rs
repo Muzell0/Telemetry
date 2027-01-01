@@ -420,7 +420,7 @@ pub fn reveal(path: String) -> Result<(), String> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        let mut cmd = std::process::Command::new("explorer.exe");
+        let mut cmd = std::process::Command::new(crate::util::sys_exe("explorer.exe"));
         // Explorer wants the path quoted inside the switch, so pass the raw text.
         if p.is_dir() && p.parent().is_none() {
             cmd.raw_arg(format!("\"{}\"", path));

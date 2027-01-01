@@ -36,6 +36,9 @@ fn main() {
     if std::env::args().any(|a| a == weekly::ARG) && !weekly::run_check() {
         return;
     }
+    if std::env::args().any(|a| a == weekly::OPEN_ARG) {
+        weekly::open_clean_next();
+    }
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             sys::overview,

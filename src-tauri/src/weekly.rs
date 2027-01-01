@@ -11,6 +11,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 const TASK_PATH: &str = r"\Telemetry\";
 const TASK_NAME: &str = "Weekly junk check";
 pub const ARG: &str = "--weekly-check";
+/// Started by the weekly check after the user said yes: open on the Clean page.
+pub const OPEN_ARG: &str = "--open-clean";
 /// Only ask to open Telemetry when at least this much was found.
 const ASK_AT: u64 = 500 * 1024 * 1024;
 const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -31,6 +33,10 @@ pub struct WeeklyStatus {
     pub hour: u32,
     pub last: Option<LastCheck>,
     pub locked: bool,
+    /// This copy can't turn the check on: it isn't the installed copy in Program Files.
+    pub portable: bool,
+    /// The task points at a copy outside Program Files (set up by 0.9 from a portable copy).
+    pub unsafe_path: bool,
 }
 
 #[derive(Deserialize)]
@@ -86,7 +92,21 @@ fn read_task() -> Option<(String, String, u32)> {
     Some((v["exe"].as_str().unwrap_or("").to_string(), day.to_string(), v["hour"].as_u64().unwrap_or(19) as u32))
 }
 
+/// The task runs Telemetry as admin with no prompt, once a week. That is only safe for a
+/// copy in Program Files, which only admins can change. A copy in Downloads could be
+/// swapped by any program and would then run as admin.
+fn in_program_files(path: &str) -> bool {
+    let p = path.to_ascii_lowercase();
+    ["ProgramFiles", "ProgramW6432"].iter().map(|k| env(k)).filter(|d| !d.is_empty()).any(|d| {
+        let d = d.to_ascii_lowercase();
+        p.starts_with(&format!("{}\\", d.trim_end_matches('\\')))
+    })
+}
+
 fn register(day: &str, hour: u32) -> Result<(), String> {
+    if !in_program_files(&exe()) {
+        return Err("The weekly check needs the installed Telemetry. Install it with Telemetry-Setup.exe, then turn this on there.".into());
+    }
     if !DAYS.contains(&day) || hour > 23 {
         return Err("Pick a day and a time.".into());
     }
@@ -95,7 +115,7 @@ fn register(day: &str, hour: u32) -> Result<(), String> {
         "$a = New-ScheduledTaskAction -Execute {exe} -Argument {arg}; \
          $tr = New-ScheduledTaskTrigger -Weekly -DaysOfWeek {day} -At {at}; \
          $p = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Highest; \
-         $s = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 30); \
+         $s = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero); \
          Register-ScheduledTask -TaskPath {path} -TaskName {name} -Action $a -Trigger $tr -Principal $p -Settings $s -Description {desc} -Force | Out-Null; \
          if (Get-ScheduledTask -TaskPath {path} -TaskName {name}) {{ 'ok' }}",
         exe = psq(&exe()),
@@ -119,20 +139,15 @@ fn unregister() -> Result<(), String> {
 }
 
 fn status() -> WeeklyStatus {
+    // Read only: opening Settings never changes the task.
     let locked = !same_user();
     let task = read_task();
-    // Telemetry was moved since the check was turned on: point the task at the new place.
-    if let Some((path, day, hour)) = &task {
-        let here = exe();
-        if !locked && !here.is_empty() && !path.eq_ignore_ascii_case(&here) {
-            let _ = register(day, *hour);
-        }
-    }
+    let unsafe_path = task.as_ref().is_some_and(|(path, _, _)| !in_program_files(path));
     let (on, day, hour) = match task {
         Some((_, d, h)) => (true, d, h),
         None => (false, "Sunday".to_string(), 19),
     };
-    WeeklyStatus { on, day, hour, last: read_last(), locked }
+    WeeklyStatus { on, day, hour, last: read_last(), locked, portable: !in_program_files(&exe()), unsafe_path }
 }
 
 #[tauri::command]
@@ -173,11 +188,19 @@ pub fn run_check() -> bool {
         gb(bytes)
     );
     if ask(&text) {
-        OPEN_CLEAN.store(true, Ordering::Relaxed);
-        true
-    } else {
-        false
+        // Open Telemetry as its own process, so the scheduled task ends now and the
+        // window isn't tied to the task.
+        if std::process::Command::new(exe()).arg(OPEN_ARG).spawn().is_err() {
+            OPEN_CLEAN.store(true, Ordering::Relaxed);
+            return true;
+        }
     }
+    false
+}
+
+/// Called from main() when the weekly check opened Telemetry.
+pub fn open_clean_next() {
+    OPEN_CLEAN.store(true, Ordering::Relaxed);
 }
 
 #[cfg(windows)]
