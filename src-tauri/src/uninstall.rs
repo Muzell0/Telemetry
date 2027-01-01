@@ -116,6 +116,44 @@ fn listed(r: &Raw) -> bool {
     !r.name.is_empty() && !r.uninstall.is_empty() && !r.system_component && !r.has_parent
 }
 
+/// Every folder that any entry in the installed list still points at: its InstallLocation
+/// and the folder of its uninstaller, for every entry except `except`. Not filtered and not
+/// deduplicated like the visible list: hidden components, child entries and duplicates may
+/// still live in a folder, so they count too.
+#[cfg(windows)]
+fn all_locations(except: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for (source, _) in SOURCES {
+        let Some(list) = open_list(source) else { continue };
+        for sub in list.enum_keys().filter_map(|k| k.ok()) {
+            if format!("{source}|{sub}") == except {
+                continue;
+            }
+            let Some(r) = read_raw(&list, &sub) else { continue };
+            if !r.location.is_empty() {
+                out.push(r.location.clone());
+            }
+            for cmd in [&r.uninstall, &r.quiet_uninstall] {
+                let Some((exe, _)) = split_command(&expand(cmd)) else { continue };
+                if let Some(dir) = Path::new(&exe).parent() {
+                    let d = dir.to_string_lossy().to_string();
+                    if d.contains('\\') {
+                        out.push(clean_location(&d));
+                    }
+                }
+            }
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+#[cfg(not(windows))]
+fn all_locations(_except: &str) -> Vec<String> {
+    Vec::new()
+}
+
 #[cfg(not(windows))]
 fn all_programs() -> Vec<Program> {
     Vec::new()
@@ -265,15 +303,30 @@ fn folder_problem(folder: &str, others: &[String]) -> Option<String> {
     if f == users || f.rsplit_once('\\').map(|(parent, _)| parent == users).unwrap_or(false) {
         return Some("It's a user's profile folder.".into());
     }
+    // Anything in someone's personal folders, whoever's profile it is (Telemetry may be
+    // running under another account's password, where env vars point at that account).
+    if let Some(rest) = f.strip_prefix(&format!("{users}\\")) {
+        if let Some((_, tail)) = rest.split_once('\\') {
+            let top = tail.split('\\').next().unwrap_or("");
+            const PERSONAL: [&str; 11] =
+                ["documents", "desktop", "downloads", "pictures", "music", "videos", "saved games", "contacts", "favorites", "links", "searches"];
+            if PERSONAL.contains(&top) || top.starts_with("onedrive") {
+                return Some("It's inside someone's personal files.".into());
+            }
+        }
+    }
     if let Ok(me) = std::env::current_exe() {
         let me = norm(&me.to_string_lossy());
         if inside(&me, &f) {
             return Some("Telemetry itself runs from there.".into());
         }
     }
+    let shared = protected();
     for o in others {
         let o = norm(o);
-        if o.is_empty() {
+        // An entry that points at a shared folder (C:\Program Files, System32 for msiexec)
+        // says nothing about this folder; the protected list already covers those.
+        if o.is_empty() || shared.contains(&o) || (!windows.is_empty() && (o == windows || inside(&o, &windows))) {
             continue;
         }
         if o == f || inside(&o, &f) {
@@ -347,9 +400,12 @@ fn uninstall_command(r: &Raw) -> Result<(String, String), String> {
         // MSI entries often say /I (which opens a repair screen). /X is uninstall.
         let guid = msi_guid(&args).ok_or("Could not read this program's Windows Installer ID.")?;
         let quiet = if r.quiet_uninstall.is_empty() { "" } else { " /qn /norestart" };
-        return Ok(("msiexec.exe".into(), format!("/X{guid}{quiet}")));
+        return Ok((crate::util::sys_exe("msiexec.exe"), format!("/X{guid}{quiet}")));
     }
-    if exe.contains('\\') && !Path::new(&exe).exists() {
+    // A bare name (rundll32.exe, ...) only ever means a Windows program. Never let Windows
+    // search for it, because Telemetry's own folder would be searched first.
+    let exe = if exe.contains('\\') || exe.contains('/') { exe } else { crate::util::sys_exe(&exe) };
+    if !Path::new(&exe).exists() {
         return Err("This program's uninstaller is missing. Its folder may already be gone.".into());
     }
     Ok((exe, args))
@@ -479,7 +535,7 @@ fn check_sweep(id: &str) -> Result<(String, String), String> {
 pub async fn leftovers(id: String) -> Result<Leftovers, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let (name, loc) = check_sweep(&id)?;
-        let others: Vec<String> = all_programs().into_iter().filter(|p| p.id != id).map(|p| p.location).collect();
+        let others = all_locations(&id);
         let blocked = folder_problem(&loc, &others);
         let mut paths = Vec::new();
         let mut total = 0u64;
@@ -518,7 +574,7 @@ pub async fn sweep(id: String) -> Result<SweepResult, String> {
             return Err("Look at the leftovers first.".to_string());
         }
         let (_, loc) = check_sweep(&id)?;
-        let others: Vec<String> = all_programs().into_iter().filter(|p| p.id != id).map(|p| p.location).collect();
+        let others = all_locations(&id);
         if let Some(why) = folder_problem(&loc, &others) {
             return Err(format!("This folder can't be removed. {why}"));
         }
@@ -560,5 +616,11 @@ mod tests {
         assert!(folder_problem(r"C:\Vendor", &[r"C:\Vendor\OtherApp".into()]).is_some());
         assert!(folder_problem(r"C:\Vendor\Plugin", &[r"C:\Vendor".into()]).is_some());
         assert!(folder_problem(r"D:\Games\SomeGame", &[r"D:\Games\Other".into()]).is_none());
+        // Personal folders of any profile, and folders inside them.
+        assert!(folder_problem(r"C:\Users\kid\Documents\SomeApp", &[]).is_some());
+        assert!(folder_problem(r"C:\Users\kid\OneDrive - School\Tool", &[]).is_some());
+        assert!(folder_problem(r"C:\Users\kid\AppData\Local\SomeApp", &[]).is_none());
+        // Another entry still living in the folder blocks it.
+        assert!(folder_problem(r"C:\Tools\App", &[r"C:\Tools\App\Plugin".into()]).is_some());
     }
 }

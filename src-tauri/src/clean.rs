@@ -97,7 +97,6 @@ const CLOSABLE: &[(&str, &str)] = &[
     ("discordptb", "Discord PTB"),
     ("discordcanary", "Discord Canary"),
     ("battle.net", "Battle.net"),
-    ("agent", "Battle.net agent"),
     ("galaxyclient", "GOG Galaxy"),
     ("galaxyclient helper", "GOG Galaxy"),
     ("galaxycommunication", "GOG Galaxy"),
@@ -119,8 +118,18 @@ fn build_items() -> Vec<Item> {
     let pf86 = env("ProgramFiles(x86)");
     let temp = env("TEMP");
     let mut items: Vec<Item> = Vec::new();
+    // Folders that must never be a clean target themselves, whatever an env var says.
+    let never: Vec<String> = ["SystemRoot", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "PUBLIC"]
+        .iter()
+        .map(|k| env(k).trim_end_matches('\\').to_lowercase())
+        .filter(|v| !v.is_empty())
+        .collect();
     let mut add = |group: &str, label: &str, path: PathBuf, kind: &str| {
-        if path.exists() {
+        // A missing env var makes a relative path (the current folder). Refuse those, drive
+        // roots and the main system and profile folders.
+        let low = path.to_string_lossy().trim_end_matches('\\').to_lowercase();
+        let unsafe_target = !path.is_absolute() || path.parent().is_none() || low.ends_with(':') || never.contains(&low) || low.ends_with(r"\users");
+        if !unsafe_target && path.exists() {
             let p = path.to_string_lossy().to_string();
             if !items.iter().any(|i| i.id == p) {
                 items.push(Item { id: p.clone(), group: group.into(), label: label.into(), path: p, kind: kind.into(), size: 0 });
@@ -269,10 +278,14 @@ fn build_items() -> Vec<Item> {
     items
 }
 
+/// Only this account's Recycle Bin on C: (a folder named after the account's SID). As admin
+/// Telemetry can read every account's folder, but Clear-RecycleBin only empties ours.
 fn recycle_bin_size() -> u64 {
-    std::fs::read_dir(r"C:\$Recycle.Bin")
-        .map(|rd| rd.filter_map(|e| e.ok()).map(|e| size_of(&e.path())).sum())
-        .unwrap_or(0)
+    let sid = ps("[Security.Principal.WindowsIdentity]::GetCurrent().User.Value");
+    if sid.is_empty() || sid.contains(['\\', '/', '.']) {
+        return 0;
+    }
+    size_of(&Path::new(r"C:\$Recycle.Bin").join(sid.trim()))
 }
 
 fn hiberfil_size() -> u64 {
@@ -323,12 +336,15 @@ pub async fn scan() -> Result<ScanResult, String> {
 fn close_apps() {
     let running = running_processes();
     let targets: Vec<&str> = CLOSABLE.iter().map(|(p, _)| *p).filter(|p| running.iter().any(|r| r == p)).collect();
+    // Only this session's apps, never another signed-in account's. No /T on the force pass:
+    // that would also kill games a launcher started, without a chance to save.
+    let session = crate::util::session_filter();
     for p in &targets {
-        run("taskkill.exe", &["/IM", &format!("{p}.exe")]);
+        run("taskkill.exe", &["/FI", &session, "/IM", &format!("{p}.exe")]);
     }
     std::thread::sleep(std::time::Duration::from_secs(5));
     for p in &targets {
-        run("taskkill.exe", &["/F", "/T", "/IM", &format!("{p}.exe")]);
+        run("taskkill.exe", &["/F", "/FI", &session, "/IM", &format!("{p}.exe")]);
     }
     std::thread::sleep(std::time::Duration::from_secs(2));
 }

@@ -29,7 +29,7 @@ fn hidden(cmd: &mut Command) -> &mut Command {
 
 /// Run winget hidden. Returns (exit code, output) or None if winget isn't installed.
 fn winget(args: &[&str]) -> Option<(i32, String)> {
-    let mut cmd = Command::new("winget.exe");
+    let mut cmd = Command::new(crate::util::sys_exe("winget.exe"));
     cmd.args(args);
     let out = hidden(&mut cmd).output().ok()?;
     let mut text = String::from_utf8_lossy(&out.stdout).to_string();
@@ -57,12 +57,16 @@ pub fn parse_upgrades(text: &str) -> Option<Vec<Update>> {
     if sep == 0 {
         return None;
     }
-    let header: Vec<char> = raw[sep - 1].chars().collect();
+    // Column starts in display columns, the same unit the rows are sliced by below
+    // (Chinese, Japanese and Korean headers take 2 columns per character).
     let mut starts = Vec::new();
-    for i in 0..header.len() {
-        if header[i] != ' ' && (i == 0 || header[i - 1] == ' ') {
-            starts.push(i);
+    let (mut col, mut prev_space) = (0usize, true);
+    for c in raw[sep - 1].chars() {
+        if c != ' ' && prev_space {
+            starts.push(col);
         }
+        prev_space = c == ' ';
+        col += width(c);
     }
     if starts.len() < 4 {
         return None;
@@ -162,9 +166,20 @@ fn list() -> Result<Vec<Update>, String> {
     Ok(ups)
 }
 
+const OTHER_ACCOUNT: &str = "Telemetry was opened with another account's admin password, so App updates would check that account's apps, not yours. Open Telemetry from your own account to update your apps.";
+
 #[tauri::command]
 pub async fn updates_list() -> Result<Vec<Update>, String> {
-    tauri::async_runtime::spawn_blocking(list).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(|| {
+        // winget is per account: under another account's password it would list and update
+        // that account's apps, not the ones of the person at the screen.
+        if !crate::util::same_user() {
+            return Err(OTHER_ACCOUNT.to_string());
+        }
+        list()
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[derive(Serialize)]
@@ -213,6 +228,9 @@ pub async fn update_app(id: String) -> Result<UpdateResult, String> {
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     tauri::async_runtime::spawn_blocking(move || {
         let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        if !crate::util::same_user() {
+            return Err(OTHER_ACCOUNT.to_string());
+        }
         run_update(&id)
     })
     .await
@@ -259,6 +277,19 @@ Discord      Discord.Discord 1.0     1.2       winget\r\n\
         assert_eq!(u[0].id, "Tencent.WeType");
         assert_eq!(u[0].available, "1.1");
         assert_eq!(u[1].id, "Discord.Discord");
+    }
+
+    #[test]
+    fn wide_header() {
+        // A Chinese Windows header: each word is 2 characters but 4 columns wide.
+        let t = "名称         ID                       版本    可用    源\r\n\
+                 -----------------------------------------------------------\r\n\
+                 Discord      Discord.Discord          1.0.1   1.0.2   winget\r\n";
+        let u = parse_upgrades(t).unwrap();
+        assert_eq!(u.len(), 1, "{u:?}");
+        assert_eq!(u[0].id, "Discord.Discord");
+        assert_eq!(u[0].version, "1.0.1");
+        assert_eq!(u[0].available, "1.0.2");
     }
 
     #[test]

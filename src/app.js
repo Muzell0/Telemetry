@@ -27,6 +27,19 @@ async function call(cmd, args) {
 const CHANGE_CMDS = new Set(["startup_set", "privacy_set", "gaming_set", "power_plan_set", "hibernation_set", "nv_cache_set", "clean", "uninstall", "sweep", "process_end", "restore_point_create", "flush_dns"]);
 const CHANGE_PAGE = { startup_set: "startup", privacy_set: "privacy", gaming_set: "gaming", power_plan_set: "power", hibernation_set: "power", nv_cache_set: "gaming" };
 let undoing = false;
+/** Which setting an entry changed, so only the newest change to it can be undone. */
+const changeKey = (e) => (e.undo && "id" in e.undo ? `${e.cmd}:${e.undo.id}` : e.cmd);
+function undoableIds(l) {
+  const seen = new Set(), ok = new Set();
+  for (const e of l) {
+    if (!e.undo) continue;
+    const k = changeKey(e);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    if (!e.undone) ok.add(String(e.id));
+  }
+  return ok;
+}
 function changeLog() {
   try { const l = JSON.parse(localStorage.getItem("changeLog") || "[]"); return Array.isArray(l) ? l : []; } catch { return []; }
 }
@@ -36,7 +49,8 @@ function describeChange(cmd, a) {
   const onOff = (on) => (on ? "on" : "off");
   switch (cmd) {
     case "startup_set": return { text: `${startupItems.find((x) => x.id === a.id)?.name || "A startup app"} ${a.on ? "opens" : "no longer opens"} when you sign in`, undo: { id: a.id, on: !a.on } };
-    case "privacy_set": return { text: `Privacy: "${privacy.find((x) => x.id === a.id)?.title || a.id}" turned ${onOff(a.on)}`, undo: { id: a.id, on: !a.on } };
+    // Turning a privacy setting back on writes Windows' default, not whatever was there before.
+    case "privacy_set": return { text: `Privacy: "${privacy.find((x) => x.id === a.id)?.title || a.id}" turned ${onOff(a.on)}`, undo: { id: a.id, on: !a.on }, undoLabel: a.on ? null : "Back to default" };
     case "gaming_set": return { text: `Gaming: "${gaming.find((x) => x.id === a.id)?.title || a.id}" turned ${onOff(a.on)}`, undo: { id: a.id, on: !a.on } };
     case "power_plan_set": {
       const from = powerPlans.find((p) => p.active), to = powerPlans.find((p) => p.guid === a.guid);
@@ -45,7 +59,9 @@ function describeChange(cmd, a) {
     case "hibernation_set": return { text: `Hibernation turned ${onOff(a.on)}`, undo: { on: !a.on } };
     case "nv_cache_set": {
       const was = nvInfo?.limit_mb;
-      return { text: `NVIDIA shader cache cap set to ${nvLabel(a.mb)}${was != null ? ` (was ${nvLabel(was)})` : ""}`, undo: was != null ? { mb: was } : null };
+      // Telemetry only sets the sizes the NVIDIA App offers, so an old value set elsewhere can't be put back.
+      const back = was != null && NV_SIZES.some((x) => x[0] === was);
+      return { text: `NVIDIA shader cache cap set to ${nvLabel(a.mb)}${was != null ? ` (was ${nvLabel(was)})` : ""}`, undo: back ? { mb: was } : null };
     }
     case "clean": return { text: "Cleaned junk files", undo: null };
     case "uninstall": return { text: `Ran ${programs.find((p) => p.id === a.id)?.name || "a program"}'s uninstaller`, undo: null };
@@ -65,27 +81,32 @@ function logChange(cmd, a, r, ch) {
   if (cmd === "clean" && r?.freed_items) text = `Cleaned ${fmt(r.freed_items)} of junk files`;
   if (cmd === "sweep" && r?.freed) text += ` (${fmt(r.freed)})`;
   const l = changeLog();
-  l.unshift({ id: Date.now() + Math.random(), when: Date.now() / 1000, cmd, text, undo: ch.undo, page: CHANGE_PAGE[cmd] || null });
+  l.unshift({ id: Date.now() + Math.random(), when: Date.now() / 1000, cmd, text, undo: ch.undo, undoLabel: ch.undoLabel || null, page: CHANGE_PAGE[cmd] || null });
   saveChangeLog(l);
   if (currentPage === "settings") renderChanges();
 }
 function renderChanges() {
-  const l = changeLog();
+  const l = changeLog(), can = undoableIds(l);
+  const action = (e) => e.undone ? '<span class="badge good">Undone</span>'
+    : !e.undo ? '<span class="muted small">Can\'t be undone</span>'
+    : can.has(String(e.id)) ? `<button class="btn ghost small" data-undo="${e.id}">${esc(e.undoLabel || "Undo")}</button>`
+    : '<span class="muted small">Changed again later</span>';
   $("#ch-body").innerHTML = l.length
     ? l.slice(0, 40).map((e) => `<div class="pb-row"><div><div>${esc(e.text)}</div><div class="muted small">${esc(when(e.when))}</div></div>
-      <div>${e.undone ? '<span class="badge good">Undone</span>' : e.undo ? `<button class="btn ghost small" data-undo="${e.id}">Undo</button>` : '<span class="muted small">Can\'t be undone</span>'}</div></div>`).join("")
+      <div>${action(e)}</div></div>`).join("")
     : '<div class="muted small">Nothing yet. Every change Telemetry makes shows up here.</div>';
 }
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-undo]");
   if (!b) return;
   const l = changeLog(), entry = l.find((x) => String(x.id) === b.dataset.undo);
-  if (!entry?.undo || entry.undone) return;
+  if (!entry?.undo || entry.undone || !undoableIds(l).has(String(entry.id))) return;
   b.disabled = true;
   undoing = true;
   try {
     const r = await call(entry.cmd, entry.undo);
     if (typeof r === "boolean" && "on" in entry.undo && r !== entry.undo.on) throw new Error("Windows didn't take that change.");
+    if (entry.cmd === "hibernation_set" && r && typeof r === "object" && "on" in r && r.on !== entry.undo.on) throw new Error("Windows didn't take that change.");
     entry.undone = true;
     saveChangeLog(l);
     if (entry.page) loaded[entry.page] = false; // that page reloads next time
@@ -1150,7 +1171,7 @@ document.addEventListener("change", async (e) => {
 
 
 /* ---------- demo data for browser preview ---------- */
-const DEMO_WEEKLY = { on: true, day: "Sunday", hour: 19, last: { at: Math.floor(Date.now() / 1000) - 86400 * 3, bytes: 2.4e9, items: 14 }, locked: false };
+const DEMO_WEEKLY = { on: true, day: "Sunday", hour: 19, last: { at: Math.floor(Date.now() / 1000) - 86400 * 3, bytes: 2.4e9, items: 14 }, locked: false, portable: false, unsafe_path: false };
 function demo(cmd, args = {}) {
   const GB = 1024 ** 3, MB = 1024 ** 2;
   const wait = (v, ms = 400) => new Promise((r) => setTimeout(() => r(v), ms));
@@ -1268,7 +1289,7 @@ function demo(cmd, args = {}) {
     gpu_resets: location.hash.includes("nogpu") ? 0 : 3, gpu_errors: location.hash.includes("nogpu") ? 0 : 1, gpu_last: n - 2 * 86400, gpu_maker: "NVIDIA",
     apps: [{ app: "RobloxPlayerBeta.exe", crashes: 4, hangs: 1, last: n - 86400 }, { app: "Discord.exe", crashes: 0, hangs: 2, last: n - 6 * 86400 }, { app: "explorer.exe", crashes: 1, hangs: 0, last: n - 20 * 86400 }] }, 900); }
   // Add #update to the address to preview the update banner.
-  if (cmd === "app_update_check") return wait({ current: "0.12.0", latest: location.hash.includes("update") ? "0.12.1" : null }, 100);
+  if (cmd === "app_update_check") return wait({ current: "0.12.1", latest: location.hash.includes("update") ? "0.12.2" : null }, 100);
   if (cmd === "app_update_install") return wait(null, 1200);
   if (cmd === "privacy_set") { DEMO_PRIVACY.find((x) => x.id === args.id).on = args.on; return wait(args.on, 120); }
   if (cmd === "nv_cache") return wait({ ...DEMO_NV }, 300);
@@ -2535,11 +2556,12 @@ const DEMO_PRIVACY = [
 /* ---------- what's new (shown once after an update) ---------- */
 // Update this with each version bump: the popup only shows when NEWS.version matches the sidebar version.
 const NEWS = {
-  version: "0.12.0",
+  version: "0.12.1",
   items: [
-    "Undo: Settings now lists every change Telemetry made, with an Undo button for switches, power plan, hibernation, startup apps and the shader cache cap.",
-    "Game clips: the Space map shows how much space your Medal, NVIDIA, Xbox and OBS videos take, biggest first.",
-    "A short tour for new users. Open it from Settings any time.",
+    "Safer on real PCs: a checkup of the cleaning, uninstall and switch code, with about a dozen fixes.",
+    "Closing open apps before a clean no longer closes games a launcher started, or another account's apps.",
+    "The leftover check after an uninstall is stricter: it never removes a folder another program or your personal files still use.",
+    "The weekly junk check now needs the installed Telemetry, and its window no longer closes after 30 minutes.",
   ],
 };
 let installedP;
@@ -2616,7 +2638,14 @@ async function loadWeekly() {
 }
 function renderWeekly() {
   const w = weekly;
-  $("#wk-on").disabled = !w || w.locked;
+  // A portable copy can only turn the check off: the task runs Telemetry as admin, so it
+  // must point at the installed copy in Program Files.
+  $("#wk-on").disabled = !w || w.locked || (w.portable && !w.on);
+  const note = !w ? "" : w.unsafe_path
+    ? "The weekly check is set up for a copy of Telemetry outside Program Files. Turn it off, then install Telemetry with Telemetry-Setup.exe and turn it on there."
+    : w.portable && !w.on ? "The weekly check needs the installed Telemetry. Install it with Telemetry-Setup.exe, then turn this on there." : "";
+  $("#wk-note").textContent = note;
+  $("#wk-note").classList.toggle("hidden", !note);
   $("#wk-on").checked = !!(w && w.on);
   $("#wk-day").value = w ? w.day : "Sunday";
   $("#wk-hour").value = String(w ? w.hour : 19);

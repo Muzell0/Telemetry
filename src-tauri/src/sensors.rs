@@ -106,11 +106,15 @@ fn nvidia_throttle(exe: &str) -> Vec<bool> {
 pub fn nvsmi_exe() -> String {
     #[cfg(windows)]
     {
-        let sys = format!(r"{}\System32\nvidia-smi.exe", crate::util::env("SystemRoot"));
+        let sys = format!(r"{}\System32\nvidia-smi.exe", crate::util::windows_dir());
         if std::path::Path::new(&sys).exists() {
             return sys;
         }
+        // Older drivers keep it here. Never a bare name (see util::sys_exe).
+        let pf = crate::util::env("ProgramFiles");
+        return format!(r"{}\NVIDIA Corporation\NVSMI\nvidia-smi.exe", if pf.is_empty() { r"C:\Program Files" } else { &pf });
     }
+    #[allow(unreachable_code)]
     "nvidia-smi".to_string()
 }
 

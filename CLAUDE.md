@@ -7,6 +7,7 @@ Angelo's Windows PC health app (Tauri v2: Rust backend, plain HTML/CSS/JS fronte
 - Only add a clean target if it is truly safe: caches, temp, logs, crash dumps, installer leftovers. Never games, programs, user files, saves, browser history/passwords/cookies, or Spotify offline storage.
 - Deleting must never follow junctions or symlinks (use `util::remove_path` / `util::clear_inside`).
 - The app runs as admin (`src-tauri/app.manifest`, requireAdministrator). Helper processes must stay hidden (`util::ps`, `util::run` use CREATE_NO_WINDOW).
+- Never start a Windows program by bare name: wrap it in `util::sys_exe()` (`util::run`, `run_out` and `ps` already do). Windows searches the exe's own folder first, and Telemetry often runs as admin from Downloads.
 - UI copy: short, plain words, no jargon without a one-line explanation. No em dashes or en dashes anywhere.
 - Navigation: the sidebar shows `GROUPS` (in `src/app.js`), each with tabs for its pages. New pages go into a group; mark technical ones in `ADVANCED` so Simple view hides them. App settings live in localStorage (`settings`), never on the Rust side. In demo, `#page=<id>` opens a page.
 - The UI must keep working in a plain browser with demo data (`demo()` in `src/app.js`) so it can be previewed and screenshotted without Windows. `node scripts/ui-test.js` checks every page (CI runs it).
@@ -37,7 +38,8 @@ Angelo's Windows PC health app (Tauri v2: Rust backend, plain HTML/CSS/JS fronte
 - Old downloads (`downloads.rs`) only lists big, old files in Downloads (no links followed); never deletes or moves.
 - Duplicates (`dupes.rs`) only reads and lists; it never deletes or moves files. It searches the profile (minus AppData) and non-system drives, and skips `SKIP` folders (Windows, programs, game libraries) where identical files are needed.
 - You can type-check the Rust for Windows from Linux with `rustup target add x86_64-pc-windows-msvc` then `cargo check --target x86_64-pc-windows-msvc` in `src-tauri` (no linking, so CI is still the real build).
-- The weekly junk check (`src-tauri/src/weekly.rs`) only scans and asks. It must never clean on its own: cleaning stays on the Clean page after the preview.
+- The weekly junk check (`src-tauri/src/weekly.rs`) only scans and asks. It must never clean on its own: cleaning stays on the Clean page after the preview. Its task runs Telemetry as admin, so it may only point at a copy in Program Files (`in_program_files`); `weekly_status` never writes.
+- Closing apps before a clean (`close_apps`) only targets this session (`util::session_filter`) and never uses `taskkill /T`.
 - Installer: NSIS from Tauri (`bundle` in tauri.conf.json, perMachine). `src-tauri/windows/hooks.nsh` only removes Telemetry's own `*.old` and `update-setup.exe` files and, on a real uninstall (not `$UpdateMode`), its own weekly task. The plain `Telemetry.exe` is still published because the self-updater downloads it.
 - Builds happen on GitHub Actions (`windows-latest`); this repo can't be compiled for Windows from Linux sessions. Push and read the Actions log to check compile errors (`gh run list`, `gh run view --log-failed`).
 
